@@ -11,10 +11,11 @@ namespace App\Core\Cache;
 class MemcachedStore implements CacheStoreInterface
 {
     protected ?\Memcached $memcached = null;
-    protected string $prefix = 'php_palm_cache:';
+    protected string $prefix;
 
     public function __construct()
     {
+        $this->prefix = Cache::sitePrefix();
         if (class_exists('\Memcached')) {
             $this->memcached = new \Memcached();
             // Configure servers from environment
@@ -26,6 +27,22 @@ class MemcachedStore implements CacheStoreInterface
                 $this->memcached->addServer('localhost', 11211);
             }
         }
+    }
+
+    /**
+     * True when at least one Memcached server answered: used to pick the cache store.
+     */
+    public function isAvailable(): bool
+    {
+        if (!$this->memcached) {
+            return false;
+        }
+        foreach ((array)$this->memcached->getVersion() as $version) {
+            if (is_string($version) && $version !== '' && $version !== '255.255.255') {
+                return true;
+            }
+        }
+        return false;
     }
 
     protected function getServers(): array
@@ -106,9 +123,7 @@ class MemcachedStore implements CacheStoreInterface
 
     public function forgetTag(string $tag): bool
     {
-        // Memcached doesn't support tags natively
-        // We'd need to maintain a tag index, which is complex
-        // For now, return true (tags would need custom implementation)
+        $this->delete('tag:' . $tag);
         return true;
     }
 }

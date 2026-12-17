@@ -168,6 +168,9 @@ class Service extends BaseService
 
         \$total = \$query->count();
         \$records = \$query->paginate(\$page, \$perPage)->all();
+
+        // Convert ModelCollection to raw array for consistent view handling
+        \$data = \$records instanceof \\App\\Core\\ModelCollection ? \$records->toArray() : \$records;
         
         \$lastPage = max(1, (int)ceil(\$total / \$perPage));
         
@@ -178,7 +181,7 @@ class Service extends BaseService
                 'per_page' => \$perPage,
                 'last_page' => \$lastPage,
             ],
-            'data' => \$records
+            'data' => \$data
         ];
     }
 
@@ -308,11 +311,11 @@ class Module extends BaseModule
     public function registerRoutes(): void
     {
         \$c = new Controller();
-        Route::get('{$routePrefix}', [\$c, 'index']);
-        Route::get('{$routePrefix}/{id}', [\$c, 'show']);
-        Route::post('{$routePrefix}', [\$c, 'store']);
-        Route::put('{$routePrefix}/{id}', [\$c, 'update']);
-        Route::delete('{$routePrefix}/{id}', [\$c, 'destroy']);
+        Route::get('', [\$c, 'index']);
+        Route::get('/{id}', [\$c, 'show']);
+        Route::post('', [\$c, 'store']);
+        Route::put('/{id}', [\$c, 'update']);
+        Route::delete('/{id}', [\$c, 'destroy']);
     }
 }
 PHP;

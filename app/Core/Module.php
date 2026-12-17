@@ -224,7 +224,6 @@ abstract class Module
             foreach ($staticProperties as $prop) {
                 if ($requestReflection->hasProperty($prop)) {
                     $property = $requestReflection->getProperty($prop);
-                    $property->setAccessible(true);
                     $originalRequestData[$prop] = $property->getValue();
                     $property->setValue(null); // Reset to null to force re-initialization
                 }
@@ -305,9 +304,8 @@ abstract class Module
 
             return $response;
         } catch (\Throwable $e) {
-            error_log('Internal route call error: ' . $e->getMessage());
-            // DEBUG: Output error to see it
-            echo "<!-- INTERNAL MODULE ERROR: " . htmlspecialchars($e->getMessage()) . " in " . $e->getFile() . ":" . $e->getLine() . " -->";
+            error_log('Internal route call error: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+            if (\App\Core\App::isDebug()) echo "<!-- INTERNAL MODULE ERROR: " . htmlspecialchars($e->getMessage()) . " in " . $e->getFile() . ":" . $e->getLine() . " -->";
             return null;
         } finally {
             // Restore original request data
@@ -321,7 +319,6 @@ abstract class Module
                 foreach ($originalRequestData as $prop => $value) {
                     if ($requestReflection->hasProperty($prop)) {
                         $property = $requestReflection->getProperty($prop);
-                        $property->setAccessible(true);
                         $property->setValue($value);
                     }
                 }

@@ -13,6 +13,27 @@
 // Start execution time tracking
 $executionStartTime = microtime(true);
 
+// Dev server (`palm serve` / `php -S`): PHP does not log requests handled by a
+// router script, so write one line per request to the server console.
+if (PHP_SAPI === 'cli-server') {
+    $devRequestTime = date('D M d H:i:s Y'); // before the app changes the timezone
+    register_shutdown_function(static function () use ($executionStartTime, $devRequestTime) {
+        $status = http_response_code() ?: 200;
+        $ms = (int)round((microtime(true) - $executionStartTime) * 1000);
+        $client = ($_SERVER['REMOTE_ADDR'] ?? '-') . ':' . ($_SERVER['REMOTE_PORT'] ?? '0');
+        $line = sprintf(
+            "[%s] %s [%d]: %s %s (%d ms)\n",
+            $devRequestTime,
+            $client,
+            $status,
+            $_SERVER['REQUEST_METHOD'] ?? 'GET',
+            $_SERVER['REQUEST_URI'] ?? '/',
+            $ms
+        );
+        @file_put_contents('php://stderr', $line);
+    });
+}
+
 // Enable OPcache optimizations
 if (function_exists('opcache_reset') && extension_loaded('Zend OPcache')) {
     // OPcache is available - framework will benefit from bytecode caching
@@ -63,14 +84,8 @@ $publicFileServer = new PublicFileServer(__DIR__ . '/public');
 // -------- GLOBAL IP ACCESS CONTROL --------
 $appAccessConfig = require __DIR__ . '/config/app_access.php';
 
-// Get client IP (handle forwarded headers)
-$clientIp = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
-if (isset($_SERVER['HTTP_X_FORWARDED_FOR'])) {
-    $forwardedIps = explode(',', $_SERVER['HTTP_X_FORWARDED_FOR']);
-    $clientIp = trim($forwardedIps[0]);
-} elseif (isset($_SERVER['HTTP_X_REAL_IP'])) {
-    $clientIp = $_SERVER['HTTP_X_REAL_IP'];
-}
+// Forwarded headers count only when they come from a trusted proxy
+$clientIp = \PhpPalm\Core\Request::ip() ?? 'unknown';
 
 // 1. Check Global Blocklist (Deny)
 $globalBlocklist = $appAccessConfig['global_blocklist'] ?? [];
@@ -167,12 +182,6 @@ if (!$isApiRequest) {
     // Initialize auto CSRF injection (uses output buffering)
     CsrfInjector::init();
 
-    // Enable HTML minification and progressive loading in production
-    $env = $_ENV['APP_ENV'] ?? $_SERVER['APP_ENV'] ?? 'production';
-    if (strtolower($env) !== 'development' && strtolower($env) !== 'dev') {
-        \Frontend\Palm\ResponseOptimizer::enableHtmlMinification();
-    }
-
     // Set security headers
     require_once __DIR__ . '/app/Palm/SecurityHeaders.php';
     \Frontend\Palm\SecurityHeaders::setDefaults();
@@ -188,8 +197,9 @@ if (!$isApiRequest) {
     // Serve assets from src/assets before routing
     if (in_array($_SERVER['REQUEST_METHOD'], ['GET', 'HEAD'], true)) {
         if (strpos($requestPath, '/src/assets/') === 0) {
-            $assetFile = __DIR__ . $requestPath;
-            if (file_exists($assetFile) && is_file($assetFile)) {
+            $assetRoot = realpath(__DIR__ . '/src/assets');
+            $assetFile = realpath(__DIR__ . $requestPath);
+            if ($assetRoot && $assetFile && is_file($assetFile) && str_starts_with($assetFile, $assetRoot . DIRECTORY_SEPARATOR)) {
                 $ext = strtolower(pathinfo($assetFile, PATHINFO_EXTENSION));
                 $mimeTypes = [
                     'js' => 'application/javascript',
@@ -273,8 +283,18 @@ if (!$isApiRequest) {
         palm_exit();
     }
 
-    // Calculate target route path (handling subdirectories)
-    $basePath = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'])), '/');
+    // Calculate target route path (handling subdirectories).
+    //
+    // The base path is only meaningful when SCRIPT_NAME actually points at the
+    // front controller. PHP's built-in dev server sets SCRIPT_NAME to the
+    // request URI for any path that looks like a static file, so a request for
+    // /blog/feed.xml yielded a base path of "/blog" and was dispatched as
+    // "/feed.xml" — silently serving the wrong route.
+    $scriptName = $_SERVER['SCRIPT_NAME'] ?? '';
+    $basePath = str_contains($scriptName, '.php')
+        ? rtrim(str_replace('\\', '/', dirname($scriptName)), '/')
+        : '';
+
     if (!empty($basePath) && strpos($requestPath, $basePath) === 0) {
         $targetRoutePath = substr($requestPath, strlen($basePath));
     } else {
@@ -390,7 +410,9 @@ try {
     // 🛡 Comprehensive Security Headers
     header("X-Content-Type-Options: nosniff");
     header("X-Frame-Options: DENY");
-    header("X-XSS-Protection: 1; mode=block");
+    // X-XSS-Protection is deliberately NOT sent. The legacy auditor is removed
+    // from every current browser and its filter introduced its own injection
+    // vectors; CSP below is the actual XSS control.
     header("Referrer-Policy: strict-origin-when-cross-origin");
     header("Permissions-Policy: geolocation=(), microphone=(), camera=()");
     // Generate CSP dynamically based on config (global fallback for $appAccessConfig)
@@ -483,7 +505,12 @@ try {
     }
 
     // 🛡 Validate request size (prevent DoS via large payloads)
-    $maxPostSize = (int)($_ENV['APP_MAX_POST_SIZE'] ?? 10485760); // 10MB default
+    // Read from app config if available, fallback to 10MB
+    $configMaxMb = 10;
+    if (class_exists('App\Core\App')) {
+        $configMaxMb = (int)\App\Core\App::config('max_upload_size', 10);
+    }
+    $maxPostSize = (int)($_ENV['APP_MAX_POST_SIZE'] ?? ($configMaxMb * 1024 * 1024)); 
     $contentLength = (int)($_SERVER['CONTENT_LENGTH'] ?? 0);
     if ($contentLength > $maxPostSize) {
         http_response_code(413);
@@ -541,6 +568,7 @@ try {
             $response = Route::dispatch();
         }
     } catch (\Throwable $e) {
+        error_log('Route execution error: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
         $executionTime = microtime(true) - $executionStartTime;
 
         http_response_code(500);
@@ -548,12 +576,8 @@ try {
             'execution_time' => round($executionTime * 1000, 2),
             'execution_time_unit' => 'ms',
             'status' => 'error',
-            'message' => 'Route execution error',
-            'error_detail' => $e->getMessage(),
-            'file' => $e->getFile(),
-            'line' => $e->getLine(),
-            'trace' => ($_ENV['APP_DEBUG'] ?? 'false') === 'true' ? $e->getTraceAsString() : null
-        ]);
+            'message' => 'Route execution error'
+        ] + \App\Core\App::errorDetails($e));
         palm_exit();
     }
 
@@ -579,6 +603,7 @@ try {
         echo json_encode($response, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 } catch (\Throwable $th) {
+    error_log('API error: ' . $th->getMessage() . ' in ' . $th->getFile() . ':' . $th->getLine());
     $executionTime = microtime(true) - $executionStartTime;
 
     http_response_code(500);
@@ -586,10 +611,6 @@ try {
         'execution_time' => round($executionTime * 1000, 2),
         'execution_time_unit' => 'ms',
         'status' => 'error',
-        'message' => 'Internal Server Error',
-        'error_detail' => $th->getMessage(),
-        'file' => $th->getFile(),
-        'line' => $th->getLine(),
-        'trace' => ($_ENV['APP_DEBUG'] ?? 'false') === 'true' ? $th->getTraceAsString() : null
-    ]);
+        'message' => 'Internal Server Error'
+    ] + \App\Core\App::errorDetails($th));
 }

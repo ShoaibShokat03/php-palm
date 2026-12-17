@@ -15,8 +15,22 @@ class MySQLAdapter implements DatabaseAdapter
 
     public function quote(string $identifier): string
     {
-        // MySQL uses backticks for identifiers
-        return "`{$identifier}`";
+        // Don't quote the global asterisk
+        if ($identifier === '*') {
+            return '*';
+        }
+
+        // MySQL uses backticks for identifiers.
+        // If it contains a dot, we need to quote each part separately.
+        if (strpos($identifier, '.') !== false) {
+            $parts = explode('.', $identifier);
+            return implode('.', array_map(function($p) {
+                return $p === '*' ? '*' : '`' . str_replace('`', '``', $p) . '`';
+            }, $parts));
+        }
+
+        // Double any backtick so a name can never break out of its quotes.
+        return '`' . str_replace('`', '``', $identifier) . '`';
     }
 
     public function buildDSN(array $config): string

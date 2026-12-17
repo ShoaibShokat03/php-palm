@@ -15,7 +15,7 @@ class AssetDependencyTreeLoader
     protected array $criticalAssets = [];
     protected bool $dataLoaded = false;
 
-    public function __construct(string $reportFile = null)
+    public function __construct(?string $reportFile = null)
     {
         $this->reportFile = $reportFile ?? dirname(__DIR__, 2) . '/analyze_report.json';
         $this->loadData();

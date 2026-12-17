@@ -223,13 +223,18 @@ class QueryBuilder
      */
     public function orderBy(string $column, string $direction = 'ASC'): self
     {
+        // Safety: Prevent virtual aliases from leaking into ORDER BY clause
+        $virtualAliases = ['newest', 'oldest', 'price_asc', 'price_desc', 'rating', 'relevance', 'trending', 'popularity', 'name_asc', 'name_desc'];
+        if (in_array(strtolower($column), $virtualAliases)) {
+            $column = 'id';
+        }
+
         $this->orderBy[] = [
             'column' => $column,
             'direction' => strtoupper($direction) === 'DESC' ? 'DESC' : 'ASC'
         ];
 
         $this->sqlDirty = true;
-
         return $this;
     }
 
@@ -360,6 +365,17 @@ class QueryBuilder
         $column = $column ?? ($_GET['sort'] ?? 'id');
         $direction = $direction ?? ($_GET['order'] ?? 'desc');
 
+        // Prevent virtual aliases (newest, price_asc, etc.) from leaking into SQL
+        $virtualAliases = ['newest', 'oldest', 'price_asc', 'price_desc', 'rating', 'relevance', 'trending', 'popularity', 'name_asc', 'name_desc'];
+        if (in_array($column, $virtualAliases)) {
+            $column = 'id';
+        }
+        // ?sort= comes straight from the URL: only allow a plain column name
+        // (optionally table.column); anything else falls back to id.
+        if (!is_string($column) || !preg_match('/^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?$/', $column)) {
+            $column = 'id';
+        }
+
         return $this->orderBy($column, $direction);
     }
 
@@ -410,8 +426,10 @@ class QueryBuilder
 
         // Build OR conditions for each column
         $conditions = [];
+        $adapter = $this->db->getAdapter();
         foreach ($searchColumns as $column) {
-            $conditions[] = "`{$column}` LIKE '{$searchTerm}'";
+            $quoted = $adapter->quote($column);
+            $conditions[] = "{$quoted} LIKE '{$searchTerm}'";
         }
 
         // Add as a grouped OR condition
@@ -526,9 +544,11 @@ class QueryBuilder
             return '';
         }
 
+        $adapter = $this->db->getAdapter();
         $orders = [];
         foreach ($this->orderBy as $order) {
-            $orders[] = "`{$order['column']}` {$order['direction']}";
+            $quoted = $adapter->quote($order['column']);
+            $orders[] = "{$quoted} {$order['direction']}";
         }
 
         return 'ORDER BY ' . implode(', ', $orders);
@@ -560,7 +580,8 @@ class QueryBuilder
             return '*';
         }
 
-        return implode(', ', array_map(function ($col) {
+        $adapter = $this->db->getAdapter();
+        return implode(', ', array_map(function ($col) use ($adapter) {
             // Don't wrap SQL expressions (functions, AS aliases, etc.) in backticks
             // Check if it contains SQL functions, AS keyword, or other SQL expressions
             if (
@@ -569,7 +590,7 @@ class QueryBuilder
             ) {
                 return $col;
             }
-            return "`{$col}`";
+            return $adapter->quote($col);
         }, $this->select));
     }
 
@@ -670,7 +691,13 @@ class QueryBuilder
      */
     public function count(): int
     {
-        $sql = "SELECT COUNT(*) as count FROM `{$this->table}`";
+        $adapter = $this->db->getAdapter();
+        $quotedTable = $adapter->quote($this->table);
+        $joins = $this->buildJoins();
+        
+        $sql = "SELECT COUNT(*) as count FROM {$quotedTable}";
+        if ($joins) $sql .= $joins;
+        
         $whereData = $this->buildWhere();
 
         // buildWhere returns array with 'sql' and 'bindings'
@@ -721,35 +748,41 @@ class QueryBuilder
         $foreignKey = $relation['foreignKey'];
         $localKey = $relation['localKey'] ?? 'id';
 
-        // Get all foreign keys from records
-        $foreignKeys = array_filter(array_map(function ($record) use ($localKey) {
-            return $record->getAttribute($localKey);
+        // Choose which key to collect from parent records based on relation type
+        // belongsTo: Parent (Product) has the foreign key (category_id)
+        // hasMany/hasOne: Parent (Category) has the local key (id)
+        $lookupKeyOnParent = ($type === 'belongsTo') ? $foreignKey : $localKey;
+        
+        $collectedKeys = array_filter(array_map(function ($record) use ($lookupKeyOnParent) {
+            return $record->getAttribute($lookupKeyOnParent);
         }, $records));
 
-        if (empty($foreignKeys)) {
+        if (empty($collectedKeys)) {
             return;
         }
+
+        $collectedKeys = array_unique($collectedKeys);
 
         // Load related records
         $relatedRecords = [];
         if ($type === 'hasMany' || $type === 'hasOne') {
-            // For hasMany/hasOne: related table has foreignKey pointing to parent's localKey
-            $relatedRecords = $relatedClass::whereIn($foreignKey, array_unique($foreignKeys))->all();
+            // For hasMany/hasOne: related table (Product) has foreignKey pointing to parent's (Category) localKey
+            $relatedRecords = $relatedClass::whereIn($foreignKey, $collectedKeys)->all();
         } elseif ($type === 'belongsTo') {
-            // For belongsTo: parent has foreignKey pointing to related's localKey
+            // For belongsTo: parent table (Product) has foreignKey pointing to related's (Category) localKey
             $relatedLocalKey = $relation['localKey'] ?? 'id';
-            $relatedRecords = $relatedClass::whereIn($relatedLocalKey, array_unique($foreignKeys))->all();
+            $relatedRecords = $relatedClass::whereIn($relatedLocalKey, $collectedKeys)->all();
         }
 
-        // Map related records to parent records
+        // Map related records to their lookup key (so we can attach them back to parents)
         $relatedMap = [];
         foreach ($relatedRecords as $related) {
             if ($type === 'belongsTo') {
-                // For belongsTo: match on related's localKey
+                // For belongsTo: match value is related's localKey (the key we searched with)
                 $relatedLocalKey = $relation['localKey'] ?? 'id';
                 $key = $related->getAttribute($relatedLocalKey);
             } else {
-                // For hasMany/hasOne: match on related's foreignKey
+                // For hasMany/hasOne: match value is related's foreignKey
                 $key = $related->getAttribute($foreignKey);
             }
 
@@ -763,13 +796,13 @@ class QueryBuilder
             }
         }
 
-        // Attach related records to parent records
+        // Attach related records back to parents
         foreach ($records as $record) {
-            $key = $record->getAttribute($localKey);
+            $key = $record->getAttribute($lookupKeyOnParent);
             if (isset($relatedMap[$key])) {
                 $record->setRelation($relationName, $relatedMap[$key]);
             } else {
-                $record->setRelation($relationName, $type === 'hasMany' ? [] : null);
+                $record->setRelation($relationName, ($type === 'hasMany' ? [] : null));
             }
         }
     }
@@ -840,8 +873,11 @@ class QueryBuilder
         $adapter = $this->db->getAdapter();
         $quotedTable = $adapter->quote($this->table);
         $quotedColumn = $adapter->quote($column);
+        $joins = $this->buildJoins();
 
         $sql = "SELECT {$function}({$quotedColumn}) as aggregate FROM {$quotedTable}";
+        if ($joins) $sql .= $joins;
+
         $whereData = $this->buildWhere();
 
         $bindings = [];
@@ -948,7 +984,7 @@ class QueryBuilder
      * Add WHERE DATE condition
      * Usage: Order::whereDate('created_at', '2024-01-15')->get()
      */
-    public function whereDate(string $column, string $operator, string $date = null): self
+    public function whereDate(string $column, string $operator, ?string $date = null): self
     {
         // Support whereDate('created_at', '2024-01-15') or whereDate('created_at', '>', '2024-01-15')
         if ($date === null) {
@@ -1108,12 +1144,16 @@ class QueryBuilder
             return '';
         }
 
+        $adapter = $this->db->getAdapter();
         $sql = '';
         foreach ($this->joins as $join) {
-            $sql .= " {$join['type']} JOIN `{$join['table']}`";
+            $quotedTable = $adapter->quote($join['table']);
+            $sql .= " {$join['type']} JOIN {$quotedTable}";
 
             if (isset($join['first'])) {
-                $sql .= " ON `{$join['first']}` {$join['operator']} `{$join['second']}`";
+                $quotedFirst = $adapter->quote($join['first']);
+                $quotedSecond = $adapter->quote($join['second']);
+                $sql .= " ON {$quotedFirst} {$join['operator']} {$quotedSecond}";
             }
         }
 
@@ -1163,8 +1203,9 @@ class QueryBuilder
             return '';
         }
 
-        $columns = array_map(function ($col) {
-            return "`{$col}`";
+        $adapter = $this->db->getAdapter();
+        $columns = array_map(function ($col) use ($adapter) {
+            return $adapter->quote($col);
         }, $this->groupBy);
 
         return 'GROUP BY ' . implode(', ', $columns);

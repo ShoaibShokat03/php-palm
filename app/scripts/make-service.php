@@ -125,6 +125,9 @@ class Service extends BaseService
         \$from = \$total > 0 ? ((\$page - 1) * \$perPage) + 1 : null;
         \$to = \$total > 0 ? min(\$total, \$page * \$perPage) : null;
 
+        // Convert ModelCollection to raw array for consistent view handling
+        \$data = \$records instanceof \\App\\Core\\ModelCollection ? \$records->toArray() : \$records;
+
         return [
             'meta' => [
                 'total' => \$total,
@@ -135,7 +138,7 @@ class Service extends BaseService
                 'to' => \$to,
                 'has_more' => \$page < \$lastPage,
             ],
-            'data' => \$records
+            'data' => \$data
         ];
     }
 

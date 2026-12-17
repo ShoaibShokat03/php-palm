@@ -83,7 +83,7 @@ class Breadcrumb
     /**
      * Auto-generate breadcrumbs from current path
      */
-    public static function fromPath(string $path = null, array $options = []): string
+    public static function fromPath(?string $path = null, array $options = []): string
     {
         $path = $path ?? current_path();
         $parts = array_filter(explode('/', trim($path, '/')));

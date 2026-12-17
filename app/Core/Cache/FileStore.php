@@ -9,18 +9,12 @@ namespace App\Core\Cache;
 class FileStore implements CacheStoreInterface
 {
     protected string $cacheDir;
-    protected string $tagDir;
 
     public function __construct(string $cacheDir)
     {
         $this->cacheDir = rtrim($cacheDir, '/') . '/';
-        $this->tagDir = $this->cacheDir . 'tags/';
-        
         if (!is_dir($this->cacheDir)) {
             mkdir($this->cacheDir, 0755, true);
-        }
-        if (!is_dir($this->tagDir)) {
-            mkdir($this->tagDir, 0755, true);
         }
     }
 
@@ -30,28 +24,28 @@ class FileStore implements CacheStoreInterface
         return $this->cacheDir . substr($hash, 0, 2) . '/' . $hash . '.cache';
     }
 
-    protected function getTagFilePath(string $tag): string
+    /**
+     * Read an entry. Null when missing, or unreadable because another request
+     * is writing or deleting it right now.
+     */
+    private function read(string $key): ?array
     {
-        return $this->tagDir . md5($tag) . '.tag';
+        $content = @file_get_contents($this->getFilePath($key));
+        $data = $content ? @unserialize($content) : false;
+        if (!is_array($data) || !array_key_exists('value', $data)) {
+            return null;
+        }
+        if ($data['expires'] > 0 && $data['expires'] < time()) {
+            $this->delete($key);
+            return null;
+        }
+        return $data;
     }
 
     public function get(string $key, $default = null)
     {
-        $file = $this->getFilePath($key);
-        
-        if (!file_exists($file)) {
-            return $default;
-        }
-
-        $data = unserialize(file_get_contents($file));
-        
-        // Check expiration
-        if ($data['expires'] > 0 && $data['expires'] < time()) {
-            $this->delete($key);
-            return $default;
-        }
-
-        return $data['value'];
+        $data = $this->read($key);
+        return $data === null ? $default : $data['value'];
     }
 
     public function set(string $key, $value, int $ttl = 3600): bool
@@ -60,7 +54,7 @@ class FileStore implements CacheStoreInterface
         $dir = dirname($file);
         
         if (!is_dir($dir)) {
-            mkdir($dir, 0755, true);
+            @mkdir($dir, 0755, true);
         }
 
         $data = [
@@ -74,21 +68,7 @@ class FileStore implements CacheStoreInterface
 
     public function has(string $key): bool
     {
-        $file = $this->getFilePath($key);
-        
-        if (!file_exists($file)) {
-            return false;
-        }
-
-        $data = unserialize(file_get_contents($file));
-        
-        // Check expiration
-        if ($data['expires'] > 0 && $data['expires'] < time()) {
-            $this->delete($key);
-            return false;
-        }
-
-        return true;
+        return $this->read($key) !== null;
     }
 
     public function delete(string $key): bool
@@ -96,7 +76,7 @@ class FileStore implements CacheStoreInterface
         $file = $this->getFilePath($key);
         
         if (file_exists($file)) {
-            return unlink($file);
+            return @unlink($file) || !file_exists($file);
         }
 
         return true;
@@ -111,19 +91,7 @@ class FileStore implements CacheStoreInterface
 
     public function forgetTag(string $tag): bool
     {
-        $tagFile = $this->getTagFilePath($tag);
-        
-        if (!file_exists($tagFile)) {
-            return true;
-        }
-
-        $keys = unserialize(file_get_contents($tagFile));
-        
-        foreach ($keys as $key) {
-            $this->delete($key);
-        }
-
-        return unlink($tagFile);
+        return $this->delete('tag:' . $tag);
     }
 
     protected function deleteDirectory(string $dir): bool

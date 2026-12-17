@@ -503,7 +503,7 @@ abstract class Model implements \JsonSerializable
      * Add WHERE DATE condition
      * Usage: Order::whereDate('created_at', '2024-01-15')->get()
      */
-    public static function whereDate(string $column, string $operator, string $date = null): QueryBuilder
+    public static function whereDate(string $column, string $operator, ?string $date = null): QueryBuilder
     {
         return static::newQuery()->whereDate($column, $operator, $date);
     }
@@ -711,6 +711,10 @@ abstract class Model implements \JsonSerializable
         $values = [];
 
         foreach ($attributes as $key => $value) {
+            // Column names go into SQL unescaped: accept plain identifiers only.
+            if (!is_string($key) || !preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $key)) {
+                continue;
+            }
             if ($key !== 'id') {
                 $fields[] = $key;
                 if ($value === null) {
@@ -773,6 +777,10 @@ abstract class Model implements \JsonSerializable
 
         $updates = [];
         foreach ($attributes as $key => $value) {
+            // Column names go into SQL unescaped: accept plain identifiers only.
+            if (!is_string($key) || !preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $key)) {
+                continue;
+            }
             if ($key !== 'id') {
                 if ($value === null) {
                     $updates[] = "`{$key}` = NULL";

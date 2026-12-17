@@ -18,8 +18,8 @@ namespace App\Core\Security;
 class Session
 {
     protected static bool $initialized = false;
-    protected static int $lifetime = 3600; // 1 hour
-    protected static int $idleTimeout = 1800; // 30 minutes
+    protected static int $lifetime = 604800; // 7 days default
+    protected static int $idleTimeout = 604800; // 7 days default
 
     /**
      * Initialize secure session
@@ -48,10 +48,36 @@ class Session
      */
     protected static function configure(): void
     {
+        // Load settings from config if available (supports natural language strings like '7 days', '1 hour', etc.)
+        if (class_exists('\App\Core\App')) {
+            $configLifetime = \App\Core\App::config('session_lifetime');
+            if ($configLifetime) {
+                if (is_numeric($configLifetime)) {
+                    self::$lifetime = (int)$configLifetime;
+                } else {
+                    // strtotime requires a '+' prefix for relative strings like '+7 days'
+                    $str = ltrim($configLifetime, '+');
+                    $parsed = strtotime('+' . $str);
+                    self::$lifetime = ($parsed !== false && $parsed > time()) ? ($parsed - time()) : 604800;
+                }
+            }
+
+            $configIdle = \App\Core\App::config('session_idle_timeout');
+            if ($configIdle) {
+                if (is_numeric($configIdle)) {
+                    self::$idleTimeout = (int)$configIdle;
+                } else {
+                    $str = ltrim($configIdle, '+');
+                    $parsed = strtotime('+' . $str);
+                    self::$idleTimeout = ($parsed !== false && $parsed > time()) ? ($parsed - time()) : 604800;
+                }
+            }
+        }
+
         // Cookie settings
         @ini_set('session.cookie_httponly', '1');
         @ini_set('session.cookie_secure', self::isHttps() ? '1' : '0');
-        @ini_set('session.cookie_samesite', 'Strict');
+        @ini_set('session.cookie_samesite', 'Lax');
 
         // Security settings
         @ini_set('session.use_strict_mode', '1');
@@ -68,7 +94,7 @@ class Session
             'domain' => '',
             'secure' => self::isHttps(),
             'httponly' => true,
-            'samesite' => 'Strict'
+            'samesite' => 'Lax'
         ];
 
         @session_set_cookie_params($cookieParams);
@@ -107,10 +133,17 @@ class Session
         }
 
         // Session fingerprinting (prevent session hijacking)
+        // NOTE: We only use User-Agent for fingerprinting, NOT the IP address.
+        // IP-based fingerprinting causes unexpected logouts on mobile networks,
+        // behind CDNs (Cloudflare), or when ISPs rotate IPs between requests.
         $currentFingerprint = self::getFingerprint();
         if (isset($_SESSION['_fingerprint']) && $_SESSION['_fingerprint'] !== $currentFingerprint) {
-            self::destroy();
-            return;
+            // Fingerprint mismatch  possible session hijack or IP rotation.
+            // Regenerate session ID as a security measure but DON'T destroy the session,
+            // to avoid false-positive logouts on legitimate IP changes.
+            self::regenerateId();
+            // Update fingerprint to new value so next request passes
+            $_SESSION['_fingerprint'] = $currentFingerprint;
         }
 
         // Update last activity
@@ -126,13 +159,17 @@ class Session
     }
 
     /**
-     * Get session fingerprint (IP + User Agent)
+     * Get session fingerprint (User Agent only)
+     *
+     * We intentionally exclude the IP address from the fingerprint because:
+     * - Mobile networks frequently rotate IPs mid-session
+     * - CDNs (e.g. Cloudflare) can change the forwarded IP between requests
+     * - This was the primary cause of unexpected logouts after login
      */
     protected static function getFingerprint(): string
     {
-        $ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
         $userAgent = $_SERVER['HTTP_USER_AGENT'] ?? 'unknown';
-        return hash('sha256', $ip . $userAgent);
+        return hash('sha256', $userAgent);
     }
 
     /**
@@ -161,6 +198,30 @@ class Session
     {
         self::start();
         $_SESSION[$key] = $value;
+    }
+
+    /**
+     * Set flash message (stored for only one next request)
+     */
+    public static function setFlash(string $key, $value): void
+    {
+        self::start();
+        $_SESSION['_flash'][$key] = $value;
+    }
+
+    /**
+     * Get flash message (removes it after reading)
+     */
+    public static function getFlash(string $key, $default = null)
+    {
+        self::start();
+        if (!isset($_SESSION['_flash'][$key])) {
+            return $default;
+        }
+
+        $value = $_SESSION['_flash'][$key];
+        unset($_SESSION['_flash'][$key]);
+        return $value;
     }
 
     /**

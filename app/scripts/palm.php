@@ -7,6 +7,12 @@ if (file_exists($baseDir . '/vendor/autoload.php')) {
     require $baseDir . '/vendor/autoload.php';
 }
 
+// Load environment variables early
+if (!isset($_ENV['APP_ENV']) && file_exists($baseDir . '/config/.env')) {
+    $dotenv = \Dotenv\Dotenv::createImmutable($baseDir . '/config/');
+    $dotenv->load();
+}
+
 // Load migration & seeder handlers
 require_once __DIR__ . '/migration-handlers.php';
 
@@ -87,6 +93,9 @@ switch ($command) {
     case 'db:seed':
         handleDbSeedCommand($baseDir, array_slice($argv, 2));
         break;
+    case 'setup':
+        passthru(escapeshellarg(PHP_BINARY ?: 'php') . ' ' . escapeshellarg(__DIR__ . '/setup.php'), $setupCode);
+        exit($setupCode);
     case 'i18n:extract':
     case 'i18n:generate':
     case 'i18n:check':
@@ -236,13 +245,22 @@ function scaffoldFrontend(string $baseDir): void
     recursiveCreate($viewsDir);
     recursiveCreate($assetsDir);
 
+    // Pages, layout and styles come from app/scripts/stubs/frontend (the same design as the starter).
+    // The built-in templates are only a fallback when a stub file is missing.
+    $stub = static function (string $relative, callable $fallback): string {
+        $path = __DIR__ . '/stubs/frontend/' . $relative;
+        return is_file($path) ? (string)file_get_contents($path) : $fallback();
+    };
+
     $files = [
         $routesDir . '/web.php' => getMainTemplate(),
-        $layoutDir . '/main.php' => getLayoutTemplate(),
-        $viewsDir . '/index.palm.php' => getHomeTemplate(),
-        $viewsDir . '/about.palm.php' => getAboutTemplate(),
-        $viewsDir . '/contact.palm.php' => getContactTemplate(),
-        $assetsDir . '/layout.css' => getLayoutCssTemplate(),
+        $layoutDir . '/main.php' => $stub('layouts/main.php', 'getLayoutTemplate'),
+        $viewsDir . '/index.palm.php' => $stub('views/home/index.palm.php', 'getHomeTemplate'),
+        $viewsDir . '/about.palm.php' => $stub('views/home/about.palm.php', 'getAboutTemplate'),
+        $viewsDir . '/contact.palm.php' => $stub('views/home/contact.palm.php', 'getContactTemplate'),
+        $viewsDir . '/error.palm.php' => $stub('views/home/error.palm.php', static fn () => '<h1>Error</h1><p><?= htmlspecialchars($message ?? "") ?></p>'),
+        $assetsDir . '/palm.css' => $stub('assets/palm.css', 'getLayoutCssTemplate'),
+        $assetsDir . '/palm.js' => $stub('assets/palm.js', static fn () => ''),
     ];
 
     foreach ($files as $path => $content) {
@@ -292,7 +310,7 @@ function scaffoldFrontend(string $baseDir): void
     echo "   - src/routes/web.php (frontend entry)\n";
     echo "   - src/layouts/main.php (clean HTML/PHP layout)\n";
     echo "   - src/views/home/*.palm.php (reactive component views)\n";
-    echo "   - src/assets/ (CSS assets)\n";
+    echo "   - src/assets/palm.css + palm.js (UI styles and behaviour)\n";
     echo "\n🚀 Run 'palm serve' to start the development server!\n";
 }
 
@@ -342,6 +360,7 @@ Route::post('/contact', function () {
         Route::render('home.contact', [
             'title' => 'Contact',
             'flash' => 'Please fill in all fields.',
+            'flashType' => 'danger',
             'prefill' => ['name' => $name, 'message' => $message],
         ]);
         return;
@@ -446,10 +465,6 @@ FastRender::endHead(); // FLUSH HEAD TO BROWSER - CSS starts loading immediately
             --color-text-muted: #6ee7b7;     /* Light emerald */
             
             /* Shadows */
-            --shadow-sm: 0 1px 2px 0 rgb(16 185 129 / 0.05);
-            --shadow-md: 0 4px 6px -1px rgb(16 185 129 / 0.1);
-            --shadow-lg: 0 10px 15px -3px rgb(16 185 129 / 0.1);
-            --shadow-xl: 0 20px 25px -5px rgb(16 185 129 / 0.1);
             
             /* Spacing */
             --spacing-xs: 0.5rem;
@@ -485,7 +500,6 @@ FastRender::endHead(); // FLUSH HEAD TO BROWSER - CSS starts loading immediately
         header {
             background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-secondary) 100%);
             backdrop-filter: blur(10px);
-            box-shadow: var(--shadow-lg);
             position: sticky;
             top: 0;
             z-index: 1000;
@@ -573,7 +587,6 @@ FastRender::endHead(); // FLUSH HEAD TO BROWSER - CSS starts loading immediately
         nav a.is-active {
             background: rgba(255, 255, 255, 0.2);
             color: white;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
         }
 
         /* Mobile Menu Toggle */
@@ -614,7 +627,6 @@ FastRender::endHead(); // FLUSH HEAD TO BROWSER - CSS starts loading immediately
                 flex-direction: column;
                 padding: var(--spacing-md);
                 gap: var(--spacing-xs);
-                box-shadow: var(--shadow-xl);
                 transform: translateY(-100%);
                 opacity: 0;
                 pointer-events: none;
@@ -658,13 +670,11 @@ FastRender::endHead(); // FLUSH HEAD TO BROWSER - CSS starts loading immediately
             background: var(--color-surface);
             border-radius: var(--radius-xl);
             padding: var(--spacing-2xl);
-            box-shadow: var(--shadow-md);
             border: 1px solid var(--color-border);
             transition: all var(--transition-base);
         }
 
         .card:hover {
-            box-shadow: var(--shadow-xl);
             transform: translateY(-4px);
         }
 
@@ -798,12 +808,10 @@ FastRender::endHead(); // FLUSH HEAD TO BROWSER - CSS starts loading immediately
         .btn-action {
             background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-dark) 100%);
             color: white;
-            box-shadow: var(--shadow-md);
         }
 
         .btn-action:hover {
             transform: translateY(-2px);
-            box-shadow: var(--shadow-lg);
         }
 
         .btn-action:active {
@@ -963,7 +971,7 @@ function getAboutTemplate(): string
     <h1>About PHP Palm</h1>
     <p class="lead">
         PHP Palm lets you build PHP applications using familiar PHP views.
-        Your pages are fully server-rendered with clean routing—no JavaScript build step required.
+        Your pages are fully server-rendered with clean routingno JavaScript build step required.
     </p>
     
     <div class="demo-section">
@@ -2149,6 +2157,7 @@ function showHelp(?string $baseDir = null): void
     echo colorText("  palm migrate:status", 'cyan') . "            → Show migration status\n";
     echo colorText("  palm migrate:test", 'cyan') . "              → Test migrations by generating SQL files\n";
     echo colorText("  palm db:seed [seeder]", 'cyan') . "          → Run database seeders\n";
+    echo colorText("  palm setup", 'cyan') . "                     → Create config/.env, the database, tables and default data\n";
     echo "\n";
     echo colorText("Cache & Logs Commands:\n", 'yellow');
     echo colorText("  palm cache clear", 'cyan') . "               → Clear all Palm cache files\n";
@@ -2265,7 +2274,7 @@ function handleSitemapCommand(string $baseDir): void
 
     // Initialize routes
     \Frontend\Palm\Route::init($baseDir . '/src');
-    
+
     if (file_exists($baseDir . '/src/routes/web.php')) {
         require $baseDir . '/src/routes/web.php';
     } elseif (file_exists($baseDir . '/src/routes/main.php')) {
@@ -2279,7 +2288,7 @@ function handleSitemapCommand(string $baseDir): void
     $configPath = $baseDir . '/config/app.config.php';
     $appConfig = file_exists($configPath) ? require $configPath : [];
     $baseUrl = $appConfig['url'] ?? $_ENV['APP_URL'] ?? 'http://localhost';
-    
+
     \Frontend\Palm\SitemapGenerator::init($baseDir, $baseUrl);
     \Frontend\Palm\SitemapGenerator::setRoutes($routes);
 
@@ -3136,97 +3145,41 @@ function handleServeCommand(string $baseDir, array $args): void
         $displayPath = '...' . substr($displayPath, -52);
     }
 
-    // Box formatting constants
+    // Boxes are measured in characters (mb_strwidth), not bytes, so the
+    // right-hand borders line up. No emoji: many Windows console fonts
+    // cannot draw them.
     $boxWidth = 70;
-    $labelWidth = 13;
-    $valueWidth = $boxWidth - $labelWidth - 4; // -4 for borders and spacing
+    $labelWidth = 14;
 
-    // Server Information Section
-    echo colorText("┌─ Server Information " . str_repeat('─', $boxWidth - 22) . "┐\n", 'cyan');
-
-    $line = colorText("│ ", 'cyan') . colorText(str_pad("Project:", $labelWidth, ' '), 'green') .
-        colorText(str_pad($displayPath, $valueWidth, ' '), 'white') . colorText(" │\n", 'cyan');
-    echo $line;
-
-    $line = colorText("│ ", 'cyan') . colorText(str_pad("Port:", $labelWidth, ' '), 'green') .
-        colorText(str_pad((string)$requestedPort, $valueWidth, ' '), 'white') . colorText(" │\n", 'cyan');
-    echo $line;
-    $line = colorText("│ ", 'cyan') . colorText(str_pad("Local URL:", $labelWidth, ' '), 'green') .
-        colorText(str_pad($url, $valueWidth, ' '), 'cyan') . colorText(" │\n", 'cyan');
-    echo $line;
-
+    echo boxTop('Server Information', $boxWidth);
+    echo boxRow('Project:', $displayPath, $boxWidth, $labelWidth, 'green', 'white');
+    echo boxRow('Port:', (string)$requestedPort, $boxWidth, $labelWidth, 'green', 'white');
+    echo boxRow('Local URL:', $url, $boxWidth, $labelWidth, 'green', 'cyan');
     if ($localIp) {
-        $networkUrl = "http://{$localIp}:{$requestedPort}";
-        $line = colorText("│ ", 'cyan') . colorText(str_pad("Network URL:", $labelWidth, ' '), 'green') .
-            colorText(str_pad($networkUrl, $valueWidth, ' '), 'cyan') . colorText(" │\n", 'cyan');
-        echo $line;
+        echo boxRow('Network URL:', "http://{$localIp}:{$requestedPort}", $boxWidth, $labelWidth, 'green', 'cyan');
     }
+    echo boxRow('Host URL:', "http://{$hostName}:{$requestedPort}", $boxWidth, $labelWidth, 'green', 'cyan');
+    echo boxBottom($boxWidth) . "\n";
 
-    $hostUrl = "http://{$hostName}:{$requestedPort}";
-    $line = colorText("│ ", 'cyan') . colorText(str_pad("Host URL:", $labelWidth, ' '), 'green') .
-        colorText(str_pad($hostUrl, $valueWidth, ' '), 'cyan') . colorText(" │\n", 'cyan');
-    echo $line;
-
-    echo colorText("└" . str_repeat('─', $boxWidth) . "┘\n", 'cyan');
-    echo "\n";
-
-    // Features Section
-    echo colorText("┌─ Features " . str_repeat('─', $boxWidth - 13) . "┐\n", 'cyan');
-
+    echo boxTop('Features', $boxWidth);
     if ($liveReload) {
-        $status = "Enabled (watching for file changes)";
-        $line = colorText("│ ", 'cyan') . colorText(str_pad("🔥 Hot Reload:", $labelWidth, ' '), 'green') .
-            colorText(str_pad($status, $valueWidth, ' '), 'white') . colorText(" │\n", 'cyan');
-        echo $line;
+        echo boxRow('Hot Reload:', 'Enabled (watching for file changes)', $boxWidth, $labelWidth, 'green', 'white');
     } else {
-        $status = "Disabled (set HOT_RELOAD_ENABLED=true)";
-        $line = colorText("│ ", 'cyan') . colorText(str_pad("🔥 Hot Reload:", $labelWidth, ' '), 'yellow') .
-            colorText(str_pad($status, $valueWidth, ' '), 'white') . colorText(" │\n", 'cyan');
-        echo $line;
+        echo boxRow('Hot Reload:', 'Disabled (set HOT_RELOAD_ENABLED=true)', $boxWidth, $labelWidth, 'yellow', 'white');
     }
+    echo boxRow('Browser:', $openBrowser ? 'Opens when the server is ready' : 'Not opened (--no-open)', $boxWidth, $labelWidth, $openBrowser ? 'green' : 'yellow', 'white');
+    echo boxBottom($boxWidth) . "\n";
 
-    if ($openBrowser) {
-        $status = "Will open automatically";
-        $line = colorText("│ ", 'cyan') . colorText(str_pad("🌐 Browser:", $labelWidth, ' '), 'green') .
-            colorText(str_pad($status, $valueWidth, ' '), 'white') . colorText(" │\n", 'cyan');
-        echo $line;
-    }
+    $browserUrl = ($openNetwork && $localIp) ? "http://{$localIp}:{$requestedPort}" : $url;
+    echo '  ' . colorText('Ctrl+C', 'yellow') . colorText(' to stop the server', 'white') . "\n\n";
 
-    echo colorText("└" . str_repeat('─', $boxWidth) . "┘\n", 'cyan');
-    echo "\n";
-
-    // Instructions
-    echo colorText("  Ctrl+C", 'yellow') . colorText(" to stop the server", 'white') . "\n";
-    if ($openBrowser && $openNetwork && $localIp) {
-        echo colorText("  Opening ", 'white') . colorText("http://{$localIp}:{$requestedPort}", 'cyan') . colorText(" in your browser (network mode)\n", 'white');
-    } elseif ($openBrowser) {
-        echo colorText("  Opening ", 'white') . colorText($url, 'cyan') . colorText(" in your browser\n", 'white');
-    }
-    echo "\n";
-
-    // Separator before server logs
-    echo colorText(str_repeat('-', $boxWidth) . "\n", 'cyan');
-    echo colorText("  Server Logs:\n", 'green');
-    echo "\n";
+    echo colorText(str_repeat('─', $boxWidth + 2), 'cyan') . "\n";
+    echo '  ' . colorText('Server Logs', 'green') . colorText('   time      status  method  path', 'gray') . "\n";
+    echo colorText(str_repeat('─', $boxWidth + 2), 'cyan') . "\n";
     flush();
 
-    // Open browser automatically (with small delay to ensure server is ready)
-    if ($openBrowser) {
-        // Prefer network URL if --network flag given and IP is available
-        $browserUrl = ($openNetwork && $localIp) ? "http://{$localIp}:{$requestedPort}" : $url;
-
-        if (PHP_OS_FAMILY === 'Windows') {
-            $psCommand = "Start-Sleep -Milliseconds 1500; Start-Process '{$browserUrl}'";
-            startBackgroundProcess("powershell -NoProfile -Command \"{$psCommand}\"");
-        } elseif (PHP_OS_FAMILY === 'Darwin') {
-            startBackgroundProcess("sleep 1.5 && open \"{$browserUrl}\"");
-        } else {
-            startBackgroundProcess("sleep 1.5 && xdg-open \"{$browserUrl}\"");
-        }
-    }
-
-    // Start server - output will appear after our styled banner
-    passthru($command);
+    // Start the server; the browser opens once it reports that it is listening.
+    runDevServer($command, $openBrowser ? $browserUrl : null);
 
     // Cleanup router script, watcher, and WebSocket server if they were created
     if ($liveReload) {
@@ -3410,6 +3363,7 @@ function colorText(string $text, string $color = 'default'): string
         'magenta' => '35',
         'cyan' => '36',
         'white' => '97',
+        'gray' => '90',
     ];
 
     $code = $map[$color] ?? $map['default'];
@@ -3418,49 +3372,34 @@ function colorText(string $text, string $color = 'default'): string
 
 function printPalmBanner(string $subtitle = ''): void
 {
-    // On Windows, set console to UTF-8 code page and try to enable VT100
-    if (PHP_OS_FAMILY === 'Windows') {
-        @exec('chcp 65001 > nul 2>&1');          // UTF-8 code page
-        if (function_exists('sapi_windows_vt100_support')) {
-            @sapi_windows_vt100_support(STDOUT, true);
-        }
-        if (function_exists('mb_internal_encoding')) {
-            @mb_internal_encoding('UTF-8');
-        }
+    // Try to set UTF-8 encoding for better character display (Windows)
+    if (PHP_OS_FAMILY === 'Windows' && function_exists('mb_internal_encoding')) {
+        @mb_internal_encoding('UTF-8');
     }
 
-    $ansi = supportsAnsi();
+    $lines = [
+        "==============================================================",
+        "██████╗ ██╗  ██╗██████╗    ██████╗  █████╗ ██╗     ███╗   ███╗",
+        "██╔══██╗██║  ██║██╔══██╗   ██╔══██╗██╔══██╗██║     ████╗ ████║",
+        "██████╔╝███████║██████╔╝   ██████╔╝███████║██║     ██╔████╔██║",
+        "██╔═══╝ ██╔══██║██╔═══╝    ██╔═══╝ ██╔══██║██║     ██║╚██╔╝██║",
+        "██║     ██║  ██║██║        ██║     ██║  ██║███████╗██║ ╚═╝ ██║",
+        "╚═╝     ╚═╝  ╚═╝╚═╝        ╚═╝     ╚═╝  ╚═╝╚══════╝╚═╝     ╚═╝",
+        "==============================================================",
+    ];
 
-    if ($ansi) {
-        // Full Unicode block-art banner (works in Windows Terminal, ConEmu, VSCode terminal)
-        $lines = [
-            ['=================================================================', 'cyan'],
-            ['  ____  _    _  ____    ____   _    _      __  __', 'cyan'],
-            [' |  _ \| |  | ||  _ \  |  _ \ / \  | |    |  \/  |', 'magenta'],
-            [' | |_) | |__| || |_) | | |_) / _ \ | |    | |\/| |', 'magenta'],
-            [' |  __/|  __  ||  __/  |  __/ ___ \| |___ | |  | |', 'yellow'],
-            [' |_|   |_|  |_||_|     |_|  /_/ \_\|_____||_|  |_|', 'yellow'],
-            ['=================================================================', 'cyan'],
-        ];
-        echo "\n";
-        foreach ($lines as [$line, $color]) {
-            echo colorText($line . "\n", $color);
-        }
-    } else {
-        // Plain ASCII fallback — safe for all Windows terminals & fonts
-        echo "\n";
-        echo "+-------------------------------------------------------+\n";
-        echo "|        PHP  PALM  FRAMEWORK                           |\n";
-        echo "+-------------------------------------------------------+\n";
+    $colors = ['cyan', 'cyan', 'magenta', 'magenta', 'yellow', 'yellow'];
+
+    echo "\n";
+    foreach ($lines as $index => $line) {
+        $color = $colors[$index] ?? 'cyan';
+        echo colorText($line . "\n", $color);
     }
 
     if ($subtitle !== '') {
-        $subtitleText = "  >> {$subtitle}";
-        if ($ansi) {
-            echo colorText($subtitleText . "\n\n", 'green');
-        } else {
-            echo $subtitleText . "\n\n";
-        }
+        $subtitleText = "» {$subtitle}";
+        $padding = str_repeat(' ', max(0, 66 - strlen($subtitleText)));
+        echo colorText($subtitleText . $padding . "\n\n", 'green');
     } else {
         echo "\n";
     }
@@ -3491,6 +3430,144 @@ function startBackgroundProcess(string $command): void
     } else {
         exec($command . " > /dev/null 2>&1 &");
     }
+}
+
+/**
+ * Box drawing for the dev server banner. Widths are counted in characters,
+ * so box lines stay aligned whatever the text.
+ */
+function boxTop(string $title, int $width): string
+{
+    $head = '─ ' . $title . ' ';
+    return colorText('┌' . $head . str_repeat('─', max(0, $width - mb_strwidth($head))) . '┐', 'cyan') . "\n";
+}
+
+function boxBottom(int $width): string
+{
+    return colorText('└' . str_repeat('─', $width) . '┘', 'cyan') . "\n";
+}
+
+function boxRow(string $label, string $value, int $width, int $labelWidth, string $labelColor, string $valueColor): string
+{
+    $valueWidth = $width - $labelWidth - 2;
+    if (mb_strwidth($value) > $valueWidth) {
+        $value = '...' . mb_substr($value, -($valueWidth - 3));
+    }
+    $pad = fn (string $text, int $w) => $text . str_repeat(' ', max(0, $w - mb_strwidth($text)));
+
+    return colorText('│ ', 'cyan')
+        . colorText($pad($label, $labelWidth), $labelColor)
+        . colorText($pad($value, $valueWidth), $valueColor)
+        . colorText(' │', 'cyan') . "\n";
+}
+
+/**
+ * Open a URL in the default browser without starting another console program
+ * (on Windows, PowerShell resets the console font when the code page is UTF-8).
+ */
+function openInBrowser(string $url): void
+{
+    if (!preg_match('#^https?://[A-Za-z0-9.\-\[\]:]+(/[A-Za-z0-9._~/\-]*)?$#', $url)) {
+        return;
+    }
+    if (PHP_OS_FAMILY === 'Windows') {
+        pclose(popen('start "" "' . $url . '"', 'r'));
+    } elseif (PHP_OS_FAMILY === 'Darwin') {
+        exec('open ' . escapeshellarg($url) . ' > /dev/null 2>&1 &');
+    } else {
+        exec('xdg-open ' . escapeshellarg($url) . ' > /dev/null 2>&1 &');
+    }
+}
+
+/**
+ * Run the PHP built-in server and print its log as tidy, colored lines.
+ * Opens $openUrl in the browser once the server says it is listening.
+ */
+function runDevServer(string $command, ?string $openUrl): int
+{
+    $process = @proc_open(
+        $command,
+        [1 => ['pipe', 'w'], 2 => ['redirect', 1]],
+        $pipes,
+        null,
+        null,
+        ['bypass_shell' => true]
+    );
+
+    if (!is_resource($process)) {
+        if ($openUrl !== null) {
+            openInBrowser($openUrl);
+        }
+        passthru($command, $code);
+        return (int)$code;
+    }
+
+    $opened = $openUrl === null;
+    while (($line = fgets($pipes[1])) !== false) {
+        if (printServerLogLine($line) === 'started' && !$opened) {
+            openInBrowser($openUrl);
+            $opened = true;
+        }
+        flush();
+    }
+
+    fclose($pipes[1]);
+    return proc_close($process);
+}
+
+/**
+ * Print one line of `php -S` output. Returns 'started' for the start line,
+ * 'request' for a request line, null otherwise.
+ */
+function printServerLogLine(string $line): ?string
+{
+    $line = rtrim($line, "\r\n");
+    if (trim($line) === '') {
+        return null;
+    }
+
+    // PHP may run in UTC while the server start line is in local time: the
+    // offset learned from that line keeps every log line in local time.
+    static $offset = 0;
+    $rest = $line;
+    if (preg_match('/^\[([^\]]+)\]\s*(.*)$/', $line, $m)) {
+        $rest = $m[2];
+        if (strpos($rest, 'Development Server') !== false) {
+            $local = strtotime($m[1] . ' UTC');
+            if ($local !== false) {
+                $offset = (int)(round(($local - time()) / 900) * 900);
+            }
+        }
+    }
+    $time = gmdate('H:i:s', time() + $offset);
+
+    // Connection open/close lines are noise
+    if (preg_match('/\s(Accepted|Closing)$/', $rest)) {
+        return null;
+    }
+
+    $stamp = '  ' . colorText($time, 'gray') . '  ';
+
+    if (preg_match('/Development Server \((.+?)\) started/', $rest)) {
+        echo $stamp . colorText('Server is ready', 'green') . "\n";
+        return 'started';
+    }
+
+    if (preg_match('/^\S+ \[(\d{3})\]: ([A-Z]+) (\S+)(.*)$/', $rest, $r)) {
+        $status = (int)$r[1];
+        $color = $status >= 500 ? 'red' : ($status >= 400 ? 'yellow' : ($status >= 300 ? 'cyan' : 'green'));
+        $extra = trim($r[4], " -");
+        echo $stamp . colorText(str_pad((string)$status, 6), $color)
+            . '  ' . colorText(str_pad($r[2], 6), 'white')
+            . '  ' . $r[3]
+            . ($extra !== '' ? '  ' . colorText($extra, 'gray') : '')
+            . "\n";
+        return 'request';
+    }
+
+    $isProblem = preg_match('/fatal|error|failed|warning|exception|unable/i', $rest);
+    echo $stamp . colorText($rest, $isProblem ? 'red' : 'white') . "\n";
+    return null;
 }
 
 function createWebSocketServer(string $baseDir, string $wsServerScript): void
@@ -4125,7 +4202,7 @@ function getLiveReloadScript(): string
                 font-size: 11px;
                 font-family: monospace;
                 z-index: 99999;
-                box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+                border: 1px solid rgba(255,255,255,0.25);
                 transition: all 0.3s ease;
             }
             .__palm_status_success { background: #16a34a !important; }

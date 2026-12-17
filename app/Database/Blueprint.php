@@ -198,7 +198,7 @@ class Blueprint
     // INDEXES
     // ============================================
 
-    public function index($columns, string $name = null): void
+    public function index($columns, ?string $name = null): void
     {
         $columns = is_array($columns) ? $columns : [$columns];
         $name = $name ?? $this->table . '_' . implode('_', $columns) . '_index';
@@ -210,7 +210,7 @@ class Blueprint
         ];
     }
 
-    public function unique($columns, string $name = null): void
+    public function unique($columns, ?string $name = null): void
     {
         $columns = is_array($columns) ? $columns : [$columns];
         $name = $name ?? $this->table . '_' . implode('_', $columns) . '_unique';
@@ -307,8 +307,23 @@ class Blueprint
             $sql .= ",\n  PRIMARY KEY (`" . implode('`, `', $primaryKeys) . "`)";
         }
 
-        // Indexes
-        foreach ($this->indexes as $index) {
+        // Indexes, including ->unique() set on a single column
+        $indexes = $this->indexes;
+        foreach ($this->columns as $column) {
+            if ($column->isUnique() && !$column->isPrimary()) {
+                $indexes[] = [
+                    'type' => 'unique',
+                    'name' => $this->table . '_' . $column->getName() . '_unique',
+                    'columns' => [$column->getName()],
+                ];
+            }
+        }
+        $seen = [];
+        foreach ($indexes as $index) {
+            if (isset($seen[$index['name']])) {
+                continue;
+            }
+            $seen[$index['name']] = true;
             $columns = '`' . implode('`, `', $index['columns']) . '`';
 
             if ($index['type'] === 'unique') {

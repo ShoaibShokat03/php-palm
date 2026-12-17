@@ -8,7 +8,12 @@ namespace App\Core\Cache;
  */
 class ApcuStore implements CacheStoreInterface
 {
-    protected string $prefix = 'php_palm_cache:';
+    protected string $prefix;
+
+    public function __construct()
+    {
+        $this->prefix = Cache::sitePrefix();
+    }
 
     public function get(string $key, $default = null)
     {
@@ -38,16 +43,13 @@ class ApcuStore implements CacheStoreInterface
 
     public function clear(): bool
     {
-        return apcu_clear_cache();
+        // Only this site's entries: other sites may share the same APCu memory
+        return apcu_delete(new \APCUIterator('/^' . preg_quote($this->prefix, '/') . '/'));
     }
 
     public function forgetTag(string $tag): bool
     {
-        // APCu doesn't support tags natively, so we use a pattern
-        $iterator = new \APCUIterator('/^' . preg_quote($this->prefix . 'tag:' . $tag . ':', '/') . '/');
-        foreach ($iterator as $item) {
-            apcu_delete($item['key']);
-        }
+        $this->delete('tag:' . $tag);
         return true;
     }
 }

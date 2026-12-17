@@ -38,9 +38,9 @@ class Mail
         }
         
         // Set default from address
-        $this->fromEmail = $_ENV['MAIL_FROM_ADDRESS'] ?? 'noreply@example.com';
-        $this->fromName = $_ENV['MAIL_FROM_NAME'] ?? 'PHP Palm';
-        $this->replyTo = $_ENV['MAIL_REPLY_TO'] ?? $this->fromEmail;
+        $this->fromEmail = $_ENV['SMTP_FROM_EMAIL'] ?? $_ENV['MAIL_FROM_ADDRESS'] ?? 'noreply@example.com';
+        $this->fromName = $_ENV['SMTP_FROM_NAME'] ?? $_ENV['MAIL_FROM_NAME'] ?? 'PHP Palm';
+        $this->replyTo = $_ENV['SMTP_REPLY_TO'] ?? $_ENV['MAIL_REPLY_TO'] ?? $this->fromEmail;
     }
 
     public static function getInstance(): Mail

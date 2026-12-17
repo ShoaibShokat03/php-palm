@@ -14,23 +14,32 @@ use App\Core\Cache\Cache;
  */
 class AutoCache
 {
+    /** Tag on every cached query, forgotten when a write names no known table */
+    private const ANY_TABLE = 'db:*';
+
     /**
-     * Cache database query result
+     * Cache a database query result until one of its tables changes.
+     *
+     * Writes made through Db and the models are noticed. After a write made
+     * directly on the PDO connection, call invalidateTable() yourself.
+     *
+     * @param string $scope Keeps equal queries on different databases apart
      */
-    public static function cacheQuery(string $sql, array $tables, callable $callback, int $ttl = 3600)
+    public static function cacheQuery(string $sql, array $tables, callable $callback, int $ttl = 3600, string $scope = '')
     {
-        $cacheKey = 'db_query:' . md5($sql);
-        
-        return Cache::rememberStatic($cacheKey, function() use ($callback, $tables, $cacheKey, $ttl) {
-            $result = $callback();
-            
-            // Tag cache with table names for invalidation
-            foreach ($tables as $table) {
-                Cache::getInstance()->tag($table)->set($cacheKey, $result, $ttl);
-            }
-            
-            return $result;
-        }, $ttl);
+        $cache = Cache::getInstance()->tag(self::ANY_TABLE);
+        foreach ($tables as $table) {
+            $cache = $cache->tag('db:' . strtolower($table));
+        }
+        return $cache->remember('db_query:' . md5($scope . '|' . $sql), $callback, $ttl);
+    }
+
+    /**
+     * Invalidate every cached query
+     */
+    public static function invalidateAllTables(): void
+    {
+        Cache::getInstance()->forgetTag(self::ANY_TABLE);
     }
 
     /**
@@ -56,7 +65,7 @@ class AutoCache
      */
     public static function invalidateTable(string $table): void
     {
-        Cache::getInstance()->forgetTag($table);
+        Cache::getInstance()->forgetTag('db:' . strtolower($table));
     }
 
     /**

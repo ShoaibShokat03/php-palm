@@ -13,7 +13,7 @@ class ModuleLoader
     protected array $modules = [];
     protected string $modulesPath;
 
-    public function __construct(string $modulesPath = null)
+    public function __construct(?string $modulesPath = null)
     {
         // Point to modules folder in root directory
         $this->modulesPath = $modulesPath ?? dirname(__DIR__, 2) . '/modules';

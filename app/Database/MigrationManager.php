@@ -71,10 +71,10 @@ class MigrationManager
      */
     public function getRanMigrations(): array
     {
-        $result = $this->db->query("SELECT migration FROM `{$this->tableName}` ORDER BY batch, id");
+        $result = $this->db->getConnection()->query("SELECT migration FROM `{$this->tableName}` ORDER BY batch, id");
 
         $migrations = [];
-        while ($row = $result->fetch_assoc()) {
+        while ($row = $result->fetch(\PDO::FETCH_ASSOC)) {
             $migrations[] = $row['migration'];
         }
 
@@ -86,8 +86,8 @@ class MigrationManager
      */
     protected function getNextBatchNumber(): int
     {
-        $result = $this->db->query("SELECT MAX(batch) as max_batch FROM `{$this->tableName}`");
-        $row = $result->fetch_assoc();
+        $result = $this->db->getConnection()->query("SELECT MAX(batch) as max_batch FROM `{$this->tableName}`");
+        $row = $result->fetch(\PDO::FETCH_ASSOC);
 
         return ($row['max_batch'] ?? 0) + 1;
     }
@@ -148,15 +148,15 @@ class MigrationManager
      */
     public function rollback(): array
     {
-        $result = $this->db->query("SELECT MAX(batch) as last_batch FROM `{$this->tableName}`");
-        $row = $result->fetch_assoc();
+        $result = $this->db->getConnection()->query("SELECT MAX(batch) as last_batch FROM `{$this->tableName}`");
+        $row = $result->fetch(\PDO::FETCH_ASSOC);
         $lastBatch = $row['last_batch'] ?? 0;
 
         if ($lastBatch == 0) {
             return [];
         }
 
-        $result = $this->db->query(
+        $result = $this->db->getConnection()->query(
             "SELECT migration FROM `{$this->tableName}` 
              WHERE batch = {$lastBatch} 
              ORDER BY id DESC"
@@ -164,7 +164,7 @@ class MigrationManager
 
         $rolledBack = [];
 
-        while ($row = $result->fetch_assoc()) {
+        while ($row = $result->fetch(\PDO::FETCH_ASSOC)) {
             $migration = $row['migration'];
             $this->rollbackMigration($migration);
             $rolledBack[] = $migration;

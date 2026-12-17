@@ -112,14 +112,12 @@ class Route
 
             return self::$router->dispatch($method, $uri);
         } catch (\Throwable $e) {
+            error_log('Route dispatch error: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
             http_response_code(500);
             return [
                 'status' => 'error',
                 'message' => 'Route dispatch error',
-                'error_detail' => $e->getMessage(),
-                'file' => $e->getFile(),
-                'line' => $e->getLine()
-            ];
+            ] + \App\Core\App::errorDetails($e);
         }
     }
 }

@@ -11,10 +11,11 @@ namespace App\Core\Cache;
 class RedisStore implements CacheStoreInterface
 {
     protected ?\Redis $redis = null;
-    protected string $prefix = 'php_palm_cache:';
+    protected string $prefix;
 
     public function __construct()
     {
+        $this->prefix = Cache::sitePrefix();
         if (class_exists('\Redis')) {
             $this->redis = new \Redis();
             
@@ -23,14 +24,29 @@ class RedisStore implements CacheStoreInterface
             $password = $_ENV['REDIS_PASSWORD'] ?? null;
             
             try {
-                $this->redis->connect($host, $port);
-                
-                if ($password !== null) {
-                    $this->redis->auth($password);
+                if (!$this->redis->connect($host, $port, 2.0)) {
+                    $this->redis = null;
+                } elseif ($password !== null && $password !== '' && !$this->redis->auth($password)) {
+                    $this->redis = null;
                 }
-            } catch (\Exception $e) {
+            } catch (\Throwable $e) {
                 $this->redis = null;
             }
+        }
+    }
+
+    /**
+     * True when the Redis server answered: used to pick the cache store.
+     */
+    public function isAvailable(): bool
+    {
+        if ($this->redis === null) {
+            return false;
+        }
+        try {
+            return (bool)$this->redis->ping();
+        } catch (\Throwable $e) {
+            return false;
         }
     }
 
@@ -106,15 +122,7 @@ class RedisStore implements CacheStoreInterface
             return false;
         }
 
-        // Use Redis sets for tag tracking
-        $tagKey = $this->prefix . 'tag:' . $tag;
-        $keys = $this->redis->smembers($tagKey);
-        
-        if (!empty($keys)) {
-            $this->redis->del($keys);
-            $this->redis->del($tagKey);
-        }
-
+        $this->delete('tag:' . $tag);
         return true;
     }
 }

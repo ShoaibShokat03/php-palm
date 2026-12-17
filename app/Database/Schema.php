@@ -102,17 +102,19 @@ class Schema
         $driver = $db->getAdapter()->getDriver();
 
         try {
+            $pdo = $db->getConnection();
             if ($driver === 'mysql') {
-                $result = $db->query("SHOW TABLES LIKE '{$table}'");
-                return $result->num_rows() > 0;
+                $stmt = $pdo->query("SHOW TABLES LIKE '{$table}'");
+                return $stmt && count($stmt->fetchAll()) > 0;
             } elseif ($driver === 'pgsql') {
-                $result = $db->query("SELECT FROM information_schema.tables WHERE table_name = '{$table}'");
-                return $result->num_rows() > 0;
+                $stmt = $pdo->query("SELECT * FROM information_schema.tables WHERE table_name = '{$table}'");
+                return $stmt && count($stmt->fetchAll()) > 0;
             } elseif ($driver === 'sqlite') {
-                $result = $db->query("SELECT name FROM sqlite_master WHERE type='table' AND name='{$table}'");
-                return $result->num_rows() > 0;
+                $stmt = $pdo->query("SELECT name FROM sqlite_master WHERE type='table' AND name='{$table}'");
+                return $stmt && count($stmt->fetchAll()) > 0;
             }
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
+            echo "hasTable Error for table $table: " . $e->getMessage() . "\n";
             return false;
         }
 

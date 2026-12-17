@@ -3,7 +3,7 @@
 namespace App\Core;
 
 use PhpPalm\Core\Request;
-use App\Modules\User\Service as UserService;
+use App\Modules\Users\Service as UserService;
 
 /**
  * Authentication Facade

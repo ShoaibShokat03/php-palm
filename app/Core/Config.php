@@ -21,7 +21,7 @@ class Config
     /**
      * Load configuration
      */
-    public static function load(string $configPath = null): void
+    public static function load(?string $configPath = null): void
     {
         if (self::$loaded) {
             return;

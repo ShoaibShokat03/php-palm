@@ -1,20 +1,25 @@
-<div class="content-section">
-    <div class="error-container" style="background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: var(--spacing-xl); margin: var(--spacing-xl) 0; text-align: center;">
-        <div class="error-icon" style="font-size: 3rem; margin-bottom: var(--spacing-md);">⚠️</div>
-        <h1 style="font-size: 1.5rem; margin-bottom: var(--spacing-sm); color: #b91c1c;"><?= htmlspecialchars($title ?? 'Error') ?></h1>
-        <p style="color: var(--color-text-light); margin-bottom: var(--spacing-lg); line-height: 1.6;">
-            <?= htmlspecialchars($message ?? 'An unexpected error occurred. Please try again later.') ?>
+<?php
+
+/** @phpstan-ignore-file */
+
+$code = (int)(http_response_code() ?: 500);
+$heading = preg_replace('/^\d{3}\s*-\s*/', '', (string)($title ?? 'Something went wrong'));
+$suggestions = array_slice(array_filter((array)($suggested_routes ?? []), 'is_string'), 0, 4);
+?>
+<div class="empty-state">
+    <span class="empty-state-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16h.01" /></svg>
+    </span>
+    <p class="eyebrow mb-2">Error <?= $code ?></p>
+    <h1><?= htmlspecialchars($heading) ?></h1>
+    <p><?= htmlspecialchars($message ?? 'An unexpected error occurred. Please try again later.') ?></p>
+    <?php if ($suggestions): ?>
+        <p class="text-small">Did you mean:
+            <?php foreach ($suggestions as $i => $route): ?><?= $i ? ', ' : '' ?><a href="<?= htmlspecialchars($route) ?>"><?= htmlspecialchars($route) ?></a><?php endforeach; ?>
         </p>
-        <div class="error-actions">
-            <a href="/" class="btn-action">Return to Home</a>
-        </div>
+    <?php endif; ?>
+    <div class="cluster">
+        <a href="/" class="btn btn-primary">Back to home</a>
+        <button type="button" class="btn btn-secondary" onclick="history.back()">Go back</button>
     </div>
 </div>
-
-<style>
-    /* Override global card styles if necessary for this specific view */
-    .error-container {
-        box-shadow: none !important;
-        transform: none !important;
-    }
-</style>

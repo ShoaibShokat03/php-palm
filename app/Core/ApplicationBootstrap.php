@@ -24,7 +24,7 @@ class ApplicationBootstrap
     /**
      * Initialize bootstrap cache
      */
-    public static function init(string $cacheDir = null): void
+    public static function init(?string $cacheDir = null): void
     {
         if ($cacheDir === null) {
             $cacheDir = dirname(__DIR__, 2) . '/storage/cache';

@@ -21,7 +21,7 @@ class AuthMiddleware extends Middleware
     /**
      * Handle the request - require authentication
      */
-    public function handle(callable $handler, ...$args)
+    public function handle(callable $handler, ...$args): mixed
     {
         // Check if user is authenticated
         if (!Auth::check()) {

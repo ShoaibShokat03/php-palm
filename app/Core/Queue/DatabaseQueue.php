@@ -61,26 +61,34 @@ class DatabaseQueue implements QueueDriverInterface
 
     public function pop(): ?array
     {
-        // Get highest priority job that's available
-        $sql = "SELECT * FROM `{$this->table}` 
-                WHERE status = 'pending' 
-                AND available_at <= NOW() 
-                ORDER BY priority DESC, created_at ASC 
-                LIMIT 1 
-                FOR UPDATE";
-        
-        $result = $this->db->query($sql);
-        
-        if (!$result || $result->num_rows === 0) {
-            return null;
+        // Claim the highest priority available job. The claim is a conditional
+        // UPDATE, so when two workers pick the same job only one of them gets it;
+        // the other moves on to the next candidate. (A SELECT ... FOR UPDATE here
+        // locked nothing, because it ran outside a transaction.)
+        for ($try = 0; $try < 5; $try++) {
+            $result = $this->db->query("SELECT * FROM `{$this->table}`
+                WHERE status = 'pending'
+                AND available_at <= NOW()
+                ORDER BY priority DESC, created_at ASC
+                LIMIT 1");
+
+            if (!$result || $result->num_rows === 0) {
+                return null;
+            }
+
+            $job = $result->fetch_assoc();
+            $this->db->prepare(
+                "UPDATE `{$this->table}` SET status = 'processing' WHERE id = ? AND status = 'pending'",
+                [$job['id']]
+            );
+
+            if ($this->db->affected_rows() === 1) {
+                $job['status'] = 'processing';
+                return $job;
+            }
         }
 
-        $job = $result->fetch_assoc();
-        
-        // Mark as processing
-        $this->db->query("UPDATE `{$this->table}` SET status = 'processing' WHERE id = '{$job['id']}'");
-        
-        return $job;
+        return null;
     }
 
     public function markCompleted(string $jobId): void

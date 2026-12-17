@@ -20,7 +20,7 @@ class Paginator
     protected int $currentPage;
     protected string $path;
 
-    public function __construct(array $items, int $total, int $perPage, int $currentPage, string $path = null)
+    public function __construct(array $items, int $total, int $perPage, int $currentPage, ?string $path = null)
     {
         $this->items = $items;
         $this->total = $total;
@@ -32,7 +32,7 @@ class Paginator
     /**
      * Create paginator from query builder result
      */
-    public static function fromQuery($query, int $perPage = 15, int $page = null): self
+    public static function fromQuery($query, int $perPage = 15, ?int $page = null): self
     {
         $page = $page ?? (int)(Request::get('page', 1));
         $perPage = (int)(Request::get('per_page', $perPage));

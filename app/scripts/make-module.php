@@ -111,7 +111,7 @@ class Module extends BaseModule
 {
     public function __construct()
     {
-        parent::__construct('{$moduleName}', '{$routePrefix}');
+        parent::__construct('{$moduleName}', '{}');
     }
 
     public function registerRoutes(): void
@@ -119,11 +119,11 @@ class Module extends BaseModule
         \$controller = new Controller();
 
         // Register routes
-        Route::get('{$routePrefix}', [\$controller, 'index']);
-        Route::get('{$routePrefix}/{id}', [\$controller, 'show']);
-        Route::post('{$routePrefix}', [\$controller, 'store']);
-        Route::put('{$routePrefix}/{id}', [\$controller, 'update']);
-        Route::delete('{$routePrefix}/{id}', [\$controller, 'destroy']);
+        Route::get('/', [\$controller, 'index']);
+        Route::get('/{id}', [\$controller, 'show']);
+        Route::post('/', [\$controller, 'store']);
+        Route::put('/{id}', [\$controller, 'update']);
+        Route::delete('/{id}', [\$controller, 'destroy']);
     }
 
     // ============================================

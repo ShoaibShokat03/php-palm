@@ -197,18 +197,15 @@ class Router
                 'status' => 'error',
                 'message' => 'Route not found',
                 'uri' => $targetRoute,
-                'method' => strtoupper($method),
-                'available_routes' => $this->getAvailableRoutes(strtoupper($method))
-            ];
+                'method' => strtoupper($method)
+            ] + (\App\Core\App::isDebug() ? ['available_routes' => $this->getAvailableRoutes(strtoupper($method))] : []);
         } catch (\Throwable $e) {
+            error_log('Router dispatch error: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
             http_response_code(500);
             return [
                 'status' => 'error',
                 'message' => 'Router dispatch error',
-                'error_detail' => $e->getMessage(),
-                'file' => $e->getFile(),
-                'line' => $e->getLine()
-            ];
+            ] + \App\Core\App::errorDetails($e);
         }
     }
 
@@ -217,6 +214,12 @@ class Router
      */
     public function executeRoute(array $route, array $params): array
     {
+        // /api/* requests from outside: admin-only unless listed as public
+        $denied = \App\Core\Security\RequestGuard::api();
+        if ($denied !== null) {
+            return $denied;
+        }
+
         try {
             $handler = $route['handler'];
 
@@ -245,10 +248,7 @@ class Router
             return [
                 'status' => 'error',
                 'message' => 'Handler execution error',
-                'error_detail' => $e->getMessage(),
-                'file' => $e->getFile(),
-                'line' => $e->getLine()
-            ];
+            ] + \App\Core\App::errorDetails($e);
         }
     }
 

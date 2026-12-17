@@ -51,7 +51,7 @@ class FileUpload
     /**
      * Constructor
      */
-    public function __construct(string $uploadPath = null)
+    public function __construct(?string $uploadPath = null)
     {
         $this->uploadPath = $uploadPath ?? (__DIR__ . '/../../../storage/uploads');
         

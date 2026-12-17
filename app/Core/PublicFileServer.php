@@ -14,6 +14,8 @@ class PublicFileServer
 
     public function __construct(?string $publicPath = null)
     {
+        self::rejectTraversal();
+
         // Use absolute path to ensure we can find the public folder
         if ($publicPath === null) {
             // Get the project root (where index.php is located)
@@ -26,6 +28,22 @@ class PublicFileServer
         // Normalize the path
         $this->publicPath = str_replace('\\', '/', $this->publicPath);
         $this->baseUrl = $this->getBaseUrl();
+    }
+
+    /**
+     * Stop a request whose path contains "..". Browsers resolve it before
+     * sending, so only an attempt to read other folders still has it. Runs for
+     * every request, because index.php creates this class first.
+     */
+    private static function rejectTraversal(): void
+    {
+        $path = explode('?', $_SERVER['REQUEST_URI'] ?? '', 2)[0];
+        if (!preg_match('#(^|[/\\\\])\.\.([/\\\\]|$)#', rawurldecode($path))) {
+            return;
+        }
+        http_response_code(400);
+        header('Content-Type: text/plain; charset=UTF-8');
+        function_exists('palm_exit') ? palm_exit('Bad request') : exit('Bad request');
     }
 
     /**
@@ -89,7 +107,7 @@ class PublicFileServer
         $realPublicPath = str_replace('\\', '/', $realPublicPath);
         
         // Ensure the file is within the public directory
-        if (strpos($realFilePath, $realPublicPath) !== 0) {
+        if (!str_starts_with($realFilePath, rtrim($realPublicPath, '/') . '/')) {
             return false;
         }
         
@@ -105,21 +123,11 @@ class PublicFileServer
         // Start with the original path
         $normalized = $path;
         
-        // Handle /api/ prefix first (most common case)
-        if (strpos($normalized, '/api/') === 0) {
-            $normalized = substr($normalized, 5); // Remove '/api/'
-        } elseif ($normalized === '/api') {
-            return ''; // Not a file request
-        }
-        
-        // Get script name and base path
+        // 1. Get script name and base path
         $scriptName = $_SERVER['SCRIPT_NAME'] ?? '';
         $basePath = '';
 
         // Only derive base path when the script name points to a PHP entry file.
-        // When the PHP built-in server falls back to the router, SCRIPT_NAME becomes
-        // the requested asset path (e.g. /palm-assets/app.js) and treating that as
-        // a base path would strip the directory portion we actually need.
         if ($scriptName !== '' && str_contains($scriptName, '.php')) {
             $basePath = dirname($scriptName);
         }
@@ -132,20 +140,28 @@ class PublicFileServer
             $basePath = str_replace('/api', '', $basePath);
         }
         
-        // Only remove base path if it's meaningful and matches
-        // Skip if basePath is empty, '/', '.', or the normalized path doesn't start with it
+        // 2. Remove base path if it's meaningful and matches
         if (!empty($basePath) && $basePath !== '/' && $basePath !== '.') {
-            // Check if normalized path starts with basePath
             if (strpos($normalized, $basePath) === 0) {
-                // Remove the basePath
                 $normalized = substr($normalized, strlen($basePath));
-                // Remove leading slash if present
-                $normalized = ltrim($normalized, '/');
             }
         }
         
-        // Clean up the path - remove leading slash
+        // 3. Clean up the path - remove leading slash
         $normalized = ltrim($normalized, '/');
+
+        // 4. Handle api/ or public/ prefixes after base path is removed
+        if (strpos($normalized, 'api/') === 0) {
+            $normalized = substr($normalized, 4);
+        } elseif ($normalized === 'api') {
+            return ''; // Not a file request
+        }
+
+        if (strpos($normalized, 'public/') === 0) {
+            $normalized = substr($normalized, 7);
+        } elseif ($normalized === 'public') {
+            return ''; // Not a file request
+        }
         
         return $normalized;
     }

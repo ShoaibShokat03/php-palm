@@ -32,8 +32,12 @@ class SecurityHeaders
         // X-Frame-Options
         self::setHeader('X-Frame-Options', $options['frame_options'] ?? 'DENY');
 
-        // X-XSS-Protection (legacy but still useful)
-        self::setHeader('X-XSS-Protection', $options['xss_protection'] ?? '1; mode=block');
+        // X-XSS-Protection is no longer sent by default. Every current browser
+        // has removed the auditor, and the filter it enabled in older ones was
+        // itself exploitable. Callers that still need it can opt in explicitly.
+        if (isset($options['xss_protection'])) {
+            self::setHeader('X-XSS-Protection', $options['xss_protection']);
+        }
 
         // Referrer-Policy
         self::setHeader('Referrer-Policy', $options['referrer_policy'] ?? 'strict-origin-when-cross-origin');
@@ -125,7 +129,6 @@ class SecurityHeaders
         $headersList = [
             'content_type_options' => 'nosniff',
             'frame_options' => 'DENY',
-            'xss_protection' => '1; mode=block',
             'referrer_policy' => 'strict-origin-when-cross-origin',
             'permissions_policy' => 'geolocation=(), microphone=(), camera=()',
         ];

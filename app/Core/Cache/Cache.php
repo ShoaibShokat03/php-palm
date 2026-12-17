@@ -17,6 +17,9 @@ namespace App\Core\Cache;
  */
 class Cache
 {
+    /** Marks a stored value that carries tag versions */
+    private const TAGGED = '__palm_tags';
+
     protected static Cache $instance;
     protected CacheStoreInterface $store;
     protected array $tags = [];
@@ -41,7 +44,7 @@ class Cache
         // Try Redis first (if configured and available)
         if (class_exists('\Redis') && !empty($_ENV['REDIS_HOST'] ?? '')) {
             $redisStore = new RedisStore();
-            if ($redisStore->has('test')) {
+            if ($redisStore->isAvailable()) {
                 $this->store = $redisStore;
                 return;
             }
@@ -50,7 +53,7 @@ class Cache
         // Try Memcached (if configured and available)
         if (class_exists('\Memcached') && !empty($_ENV['MEMCACHED_SERVERS'] ?? '')) {
             $memcachedStore = new MemcachedStore();
-            if ($memcachedStore->has('test')) {
+            if ($memcachedStore->isAvailable()) {
                 $this->store = $memcachedStore;
                 return;
             }
@@ -75,7 +78,16 @@ class Cache
      */
     public function get(string $key, $default = null)
     {
-        return $this->store->get($key, $default);
+        $value = $this->store->get($key, $default);
+        if (is_array($value) && isset($value[self::TAGGED])) {
+            foreach ($value[self::TAGGED] as $tag => $version) {
+                if ($this->store->get('tag:' . $tag) !== $version) {
+                    return $default;
+                }
+            }
+            return $value['value'];
+        }
+        return $value;
     }
 
     /**
@@ -83,7 +95,7 @@ class Cache
      */
     public function set(string $key, $value, int $ttl = 3600): bool
     {
-        return $this->store->set($key, $value, $ttl);
+        return $this->store->set($key, $this->wrap($value, $this->tagVersions($this->tags)), $ttl);
     }
 
     /**
@@ -91,7 +103,8 @@ class Cache
      */
     public function has(string $key): bool
     {
-        return $this->store->has($key);
+        $miss = new \stdClass();
+        return $this->get($key, $miss) !== $miss;
     }
 
     /**
@@ -115,22 +128,57 @@ class Cache
      */
     public function remember(string $key, callable $callback, int $ttl = 3600)
     {
-        if ($this->has($key)) {
-            return $this->get($key);
+        $miss = new \stdClass();
+        $cached = $this->get($key, $miss);
+        if ($cached !== $miss) {
+            return $cached;
         }
 
+        // Versions are read before the callback runs: if a tag is forgotten
+        // while it runs, the value is stored as already out of date.
+        $versions = $this->tagVersions($this->tags);
         $value = $callback();
-        $this->set($key, $value, $ttl);
+        $this->store->set($key, $this->wrap($value, $versions), $ttl);
         return $value;
     }
 
     /**
-     * Tag-based cache operations
+     * Tag the entries that are stored through the returned instance.
+     *
+     * Usage: Cache::getInstance()->tag('products')->set('top', $rows);
+     *        Cache::getInstance()->forgetTag('products'); // 'top' is gone
+     *
+     * Every tag has a version. An entry keeps the versions it was stored with
+     * and stops being valid when one of them changes, so this works the same
+     * way in every store.
      */
     public function tag(string $tag): self
     {
-        $this->tags[] = $tag;
-        return $this;
+        $tagged = clone $this;
+        $tagged->tags[] = $tag;
+        return $tagged;
+    }
+
+    /**
+     * Current version of each tag (a tag without one gets a new version).
+     */
+    private function tagVersions(array $tags): array
+    {
+        $versions = [];
+        foreach (array_unique($tags) as $tag) {
+            $version = $this->store->get('tag:' . $tag);
+            if (!is_string($version)) {
+                $version = bin2hex(random_bytes(8));
+                $this->store->set('tag:' . $tag, $version, 0);
+            }
+            $versions[$tag] = $version;
+        }
+        return $versions;
+    }
+
+    private function wrap($value, array $versions)
+    {
+        return $versions ? [self::TAGGED => $versions, 'value' => $value] : $value;
     }
 
     /**
@@ -139,6 +187,14 @@ class Cache
     public function forgetTag(string $tag): bool
     {
         return $this->store->forgetTag($tag);
+    }
+
+    /**
+     * Key prefix for stores shared by several sites on one server.
+     */
+    public static function sitePrefix(): string
+    {
+        return 'php_palm_cache:' . substr(md5(dirname(__DIR__, 3)), 0, 8) . ':';
     }
 
     /**

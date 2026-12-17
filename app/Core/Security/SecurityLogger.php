@@ -29,7 +29,7 @@ class SecurityLogger
     /**
      * Initialize logger
      */
-    public static function init(string $logDir = null): void
+    public static function init(?string $logDir = null): void
     {
         self::$logDir = $logDir ?? (__DIR__ . '/../../../storage/logs/security');
         
@@ -61,7 +61,7 @@ class SecurityLogger
     /**
      * Log CSRF token failure
      */
-    public static function logCsrfFailure(string $route = null): void
+    public static function logCsrfFailure(?string $route = null): void
     {
         self::init();
         

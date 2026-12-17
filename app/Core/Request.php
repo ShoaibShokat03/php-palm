@@ -45,6 +45,17 @@ class Request
                 is_array(self::$parsedBody) ? self::$parsedBody : []
             );
         }
+
+        // $_GET and $_POST can change during a request: a page sets per_page
+        // before calling a service, Module::get() passes its own parameters.
+        // Read them live, so the result never depends on what ran first.
+        $get = $_GET ?? [];
+        $post = $_POST ?? [];
+        if (self::$get !== $get || self::$post !== $post) {
+            self::$get = self::$queryParams = $get;
+            self::$post = $post;
+            self::$allInput = array_merge($get, $post, is_array(self::$parsedBody) ? self::$parsedBody : []);
+        }
     }
 
     /**
@@ -394,39 +405,64 @@ class Request
         return (float)$value;
     }
 
+    /** Proxies trusted by default: this server and its private network */
+    private const PRIVATE_PROXIES = ['127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '::1/128', 'fc00::/7'];
+
     /**
-     * Get client IP address
+     * Get client IP address.
+     *
+     * Any visitor can send an X-Forwarded-For header, so it is used only when
+     * the connection comes from a trusted proxy. A site behind a proxy with a
+     * public address lists it in config/app.config.php:
+     *   'trusted_proxies' => ['203.0.113.7', '198.51.100.0/24'],
      */
     public static function ip(): ?string
     {
-        self::init();
-        // Check for various IP headers (for proxies/load balancers)
-        $ipHeaders = [
-            'HTTP_CF_CONNECTING_IP',     // Cloudflare
-            'HTTP_CLIENT_IP',
-            'HTTP_X_FORWARDED_FOR',
-            'HTTP_X_FORWARDED',
-            'HTTP_X_CLUSTER_CLIENT_IP',
-            'HTTP_FORWARDED_FOR',
-            'HTTP_FORWARDED',
-            'REMOTE_ADDR'
-        ];
+        $remote = $_SERVER['REMOTE_ADDR'] ?? null;
+        $trusted = (array)\App\Core\App::config('trusted_proxies', self::PRIVATE_PROXIES);
+        if ($remote === null || !self::ipInRanges($remote, $trusted)) {
+            return $remote;
+        }
 
-        foreach ($ipHeaders as $header) {
-            if (!empty($_SERVER[$header])) {
-                $ip = $_SERVER[$header];
-                // Handle comma-separated IPs (take first one)
-                if (strpos($ip, ',') !== false) {
-                    $ip = trim(explode(',', $ip)[0]);
-                }
-                // Validate IP
-                if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
-                    return $ip;
-                }
+        // Each proxy adds the address it saw at the end, so read from the right
+        foreach (array_reverse(explode(',', $_SERVER['HTTP_X_FORWARDED_FOR'] ?? '')) as $ip) {
+            $ip = trim($ip);
+            if (!filter_var($ip, FILTER_VALIDATE_IP)) {
+                break;
+            }
+            if (!self::ipInRanges($ip, $trusted)) {
+                return $ip;
             }
         }
 
-        return $_SERVER['REMOTE_ADDR'] ?? null;
+        $realIp = trim($_SERVER['HTTP_X_REAL_IP'] ?? '');
+        return empty($_SERVER['HTTP_X_FORWARDED_FOR']) && filter_var($realIp, FILTER_VALIDATE_IP) ? $realIp : $remote;
+    }
+
+    /**
+     * Whether an IP is in a list of addresses and CIDR ranges
+     */
+    private static function ipInRanges(string $ip, array $ranges): bool
+    {
+        $address = @inet_pton($ip);
+        if ($address === false) {
+            return false;
+        }
+        foreach ($ranges as $range) {
+            [$network, $bits] = explode('/', (string)$range, 2) + [1 => null];
+            $network = @inet_pton($network);
+            if ($network === false || strlen($network) !== strlen($address)) {
+                continue;
+            }
+            $bits = $bits === null ? strlen($address) * 8 : min((int)$bits, strlen($address) * 8);
+            $bytes = intdiv($bits, 8);
+            $mask = $bits % 8 ? chr(0xFF << (8 - $bits % 8) & 0xFF) : '';
+            if (strncmp($address, $network, $bytes) === 0
+                && ($mask === '' || ($address[$bytes] & $mask) === ($network[$bytes] & $mask))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

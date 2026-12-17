@@ -453,7 +453,12 @@ SCRIPT;
             }
         }
 
-        return $html;
+        // 🛡️ AUTOMATED PWA INTEGRATION (Progressive Web App)
+        require_once __DIR__ . '/PwaSupport.php';
+        $html = PwaSupport::inject($html);
+
+        // CSRF token and script, unless the layout already has them
+        return \App\Core\Security\RequestGuard::injectHead($html);
     }
 
     /**

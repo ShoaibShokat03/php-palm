@@ -2,6 +2,8 @@
 
 namespace App\Database;
 
+use App\Core\App;
+use App\Core\Cache\AutoCache;
 use App\Database\Adapters\DatabaseAdapter;
 use App\Database\Adapters\MySQLAdapter;
 use App\Database\Adapters\PostgreSQLAdapter;
@@ -14,10 +16,17 @@ use PDOException;
 /**
  * Modern PDO database wrapper with multi-database support and prepared statements.
  * Supports MySQL, PostgreSQL, SQLite, and SQL Server with secure parameter binding.
- * Features transparent APCu-backed query caching with automatic invalidation.
+ *
+ * query() reads fresh data. A site can let it cache SELECTs with
+ * 'db_query_cache' => <seconds> in config/app.config.php; writes made through
+ * Db and the models clear the affected queries. Writes made directly on
+ * getConnection() are not seen: call AutoCache::invalidateTable() after them.
  */
 class Db
 {
+    /** Regex for a table name, optionally quoted and with a database name in front */
+    private const TABLE_NAME = '(?:[`"]?\w+[`"]?\.)?[`"]?(\w+)[`"]?';
+
     private string $driver;
     private string $host;
     private string $username;
@@ -26,13 +35,13 @@ class Db
     private string $charset;
     private ?int $port = null;
     private ?PDO $conn = null;
+    /** @var array<string, PDO> One shared connection per DSN/user for the whole request */
+    private static array $sharedConnections = [];
     public string $db_name;
 
     private DatabaseAdapter $adapter;
-    private bool $apcuAvailable;
-    private string $cacheNamespace = 'php_palm_db:';
-    private static array $localCache = [];
-    private static array $localTableVersions = [];
+    /** @var array<string, true> Tables written inside a transaction, invalidated again once it ends */
+    private static array $pendingTables = [];
     private ?string $lastError = null;
     private int $lastAffectedRows = 0;
 
@@ -52,7 +61,6 @@ class Db
         $this->charset = $_ENV['DATABASE_CHARSET'] ?? 'utf8mb4';
         $this->port = isset($_ENV['DATABASE_PORT']) ? (int)$_ENV['DATABASE_PORT'] : null;
         $this->db_name = $this->database;
-        $this->apcuAvailable = function_exists('apcu_enabled') && \call_user_func('apcu_enabled');
     }
 
     /**
@@ -98,6 +106,10 @@ class Db
             return;
         }
 
+        if (!\App\Core\App::databaseEnabled()) {
+            throw new Exception('The database is turned off. Set DATABASE_ENABLED=true in config/.env to use it.');
+        }
+
         // Build DSN using adapter
         $dsn = $this->adapter->buildDSN([
             'host' => $this->host,
@@ -128,8 +140,19 @@ class Db
             }
         }
 
+        // Reuse one PDO connection per request for the same DSN/user.
+        // Every Model instance creates its own Db, so without this a single request
+        // (e.g. saving ~25 admin settings) opened 25+ MySQL connections and hit the
+        // host's "20 new connections per second" limit, failing intermittently.
+        $sharedKey = $dsn . '|' . $this->username;
+        if (isset(self::$sharedConnections[$sharedKey])) {
+            $this->conn = self::$sharedConnections[$sharedKey];
+            return;
+        }
+
         try {
             $this->conn = new PDO($dsn, $this->username, $this->password, $options);
+            self::$sharedConnections[$sharedKey] = $this->conn;
         } catch (PDOException $e) {
             throw new Exception(
                 "Database connection failed ({$this->driver}): " . $e->getMessage(),
@@ -170,6 +193,7 @@ class Db
 
             // For INSERT/UPDATE/DELETE, store affected rows and return success status
             $this->lastAffectedRows = $stmt->rowCount();
+            $this->invalidateTables($sql);
             return true;
         } catch (PDOException $e) {
             $this->lastError = $e->getMessage();
@@ -178,7 +202,7 @@ class Db
     }
 
     /**
-     * Run a SQL query with transparent caching for read operations.
+     * Run a SQL query. SELECTs are cached only if the site sets 'db_query_cache'.
      * Returns DbResult for reads, bool for writes.
      * 
      * @deprecated Use prepare() for queries with user input to prevent SQL injection
@@ -271,43 +295,33 @@ class Db
 
     protected function runReadQuery(string $sql, string $command): DbResult
     {
-        $tables = $this->extractTablesFromSql($sql, $command);
-
-        // Use enhanced auto-caching if available
-        if (class_exists('\App\Core\Cache\AutoCache')) {
-            $rows = \App\Core\Cache\AutoCache::cacheQuery($sql, $tables, function () use ($sql) {
+        $read = function () use ($sql) {
+            try {
                 $stmt = $this->conn->query($sql);
                 return $stmt ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
-            }, 3600);
+            } catch (PDOException $e) {
+                $this->lastError = $e->getMessage();
+                throw $e;
+            }
+        };
 
-            return new DbResult($rows);
+        $ttl = (int)App::config('db_query_cache', 0);
+        $tables = $ttl > 0 && $command === 'SELECT' ? $this->cacheableTables($sql) : [];
+        if (!$tables || $this->conn->inTransaction()) {
+            return new DbResult($read());
         }
 
-        // Fallback to original caching
-        $cacheKey = $this->buildCacheKey($sql, $tables);
-        $cached = $this->cacheFetch($cacheKey);
-        if ($cached !== null) {
-            return new DbResult($cached);
-        }
-
-        try {
-            $stmt = $this->conn->query($sql);
-            $rows = $stmt ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
-            $this->cacheStore($cacheKey, $rows);
-            return new DbResult($rows);
-        } catch (PDOException $e) {
-            $this->lastError = $e->getMessage();
-            throw $e;
-        }
+        self::flushPendingTables();
+        $scope = implode('|', [$this->driver, $this->host, $this->port, $this->database, $this->username]);
+        return new DbResult(AutoCache::cacheQuery($sql, $tables, $read, $ttl, $scope));
     }
 
     protected function runWriteQuery(string $sql, string $command): bool
     {
-        $tables = $this->extractTablesFromSql($sql, $command);
-
         try {
             $affected = $this->conn->exec($sql);
-            $this->invalidateTables($tables);
+            $this->lastAffectedRows = $affected === false ? 0 : (int)$affected;
+            $this->invalidateTables($sql);
             return $affected !== false;
         } catch (PDOException $e) {
             $this->lastError = $e->getMessage();
@@ -316,195 +330,70 @@ class Db
     }
 
     /**
-     * Extract tables touched by a SQL statement (best-effort).
+     * Tables a SELECT reads, or none when its result must not be cached:
+     * locking reads, values that change by themselves, and table lists that
+     * cannot be read reliably.
      */
-    protected function extractTablesFromSql(string $sql, string $command): array
+    private function cacheableTables(string $sql): array
     {
-        $tables = [];
-        $normalized = strtolower($sql);
-
-        switch ($command) {
-            case 'SELECT':
-            case 'EXPLAIN':
-                if (preg_match_all('/\bfrom\s+`?([a-z0-9_]+)`?/i', $sql, $matches)) {
-                    $tables = array_merge($tables, $matches[1]);
-                }
-                if (preg_match_all('/\bjoin\s+`?([a-z0-9_]+)`?/i', $sql, $matches)) {
-                    $tables = array_merge($tables, $matches[1]);
-                }
-                break;
-            case 'SHOW':
-            case 'DESCRIBE':
-                if (preg_match('/\btable\s+`?([a-z0-9_]+)`?/i', $sql, $match)) {
-                    $tables[] = $match[1];
-                }
-                break;
-            case 'INSERT':
-                if (preg_match('/\binto\s+`?([a-z0-9_]+)`?/i', $sql, $match)) {
-                    $tables[] = $match[1];
-                }
-                break;
-            case 'UPDATE':
-                if (preg_match('/\bupdate\s+`?([a-z0-9_]+)`?/i', $sql, $match)) {
-                    $tables[] = $match[1];
-                }
-                break;
-            case 'DELETE':
-                if (preg_match('/\bfrom\s+`?([a-z0-9_]+)`?/i', $sql, $match)) {
-                    $tables[] = $match[1];
-                }
-                break;
-            default:
-                // For other commands we can't reliably extract tables.
-                break;
+        if (preg_match('/\bfor\s+(update|share)\b|\block\s+in\s+share\b|\bsql_no_cache\b|\binformation_schema\b|@'
+            . '|\bcurrent_(date|time|timestamp|user)\b'
+            . '|\b(now|curdate|curtime|sysdate|localtime|localtimestamp|utc_\w+|unix_timestamp|rand|random|uuid\w*|last_insert_id'
+            . '|found_rows|row_count|connection_id|user|session_user|database|get_lock|release_lock|is_free_lock|sleep|datetime|date|time|strftime|julianday)\s*\(/i', $sql)
+            // a comma in the table list: FROM a, b
+            || preg_match('/\bfrom\b(?:(?!\b(?:where|group|having|order|limit|union)\b).)*,/is', $sql)) {
+            return [];
         }
-
-        $tables = array_map('strtolower', $tables);
-        $tables = array_filter($tables);
-
-        return array_values(array_unique($tables));
+        $found = preg_match_all('/\b(?:from|join)\s+' . self::TABLE_NAME . '/i', $sql, $matches);
+        // Every FROM/JOIN must name a table or open a subquery
+        $expected = preg_match_all('/\b(?:from|join)\b(?!\s*\()/i', $sql);
+        return $found && $found === $expected ? array_values(array_unique(array_map('strtolower', $matches[1]))) : [];
     }
 
     /**
-     * Build a cache key that incorporates per-table versions.
+     * Clear cached queries on the tables a write touches. When the tables are
+     * not certain, all cached queries are cleared.
      */
-    protected function buildCacheKey(string $sql, array $tables): string
+    private function invalidateTables(string $sql): void
     {
-        $normalizedSql = preg_replace('/\s+/', ' ', trim($sql));
-        $hash = hash('sha256', $normalizedSql);
-
-        if (empty($tables)) {
-            $tables = ['__global__'];
+        $command = $this->detectCommand($sql);
+        if (in_array(rtrim($command, ';'), ['SET', 'START', 'BEGIN', 'COMMIT', 'ROLLBACK', 'SAVEPOINT', 'RELEASE', 'USE', 'LOCK', 'UNLOCK', 'PRAGMA'], true)) {
+            return;
         }
 
-        $versionParts = [];
-        foreach ($tables as $table) {
-            $versionParts[] = $table . ':' . $this->getTableVersion($table);
-        }
+        $patterns = [
+            'INSERT' => '/^\s*insert\s+(?:\w+\s+)*?into\s+' . self::TABLE_NAME . '/i',
+            'REPLACE' => '/^\s*replace\s+(?:\w+\s+)*?into\s+' . self::TABLE_NAME . '/i',
+            'UPDATE' => '/^\s*update\s+(?:(?:low_priority|ignore)\s+)*' . self::TABLE_NAME . '\s+set\b/i',
+            'DELETE' => '/^\s*delete\s+(?:(?:low_priority|quick|ignore)\s+)*from\s+' . self::TABLE_NAME . '\s*(?:where\b|order\b|limit\b|;|$)/i',
+        ];
+        $table = isset($patterns[$command]) && preg_match($patterns[$command], $sql, $match) ? strtolower($match[1]) : '*';
 
-        return $this->cacheNamespace . $hash . ':' . implode('|', $versionParts);
-    }
-
-    protected function cacheFetch(string $key): ?array
-    {
-        if ($this->apcuAvailable) {
-            $success = false;
-            $data = $this->apcuFetchValue($key, $success);
-            return $success ? $data : null;
-        }
-
-        return self::$localCache[$key] ?? null;
-    }
-
-    protected function cacheStore(string $key, array $value): void
-    {
-        if ($this->apcuAvailable) {
-            $this->apcuStoreValue($key, $value);
-        } else {
-            self::$localCache[$key] = $value;
-        }
-    }
-
-    protected function getTableVersion(string $table): int
-    {
-        $table = strtolower($table);
-        $key = $this->cacheNamespace . 'table_version:' . $table;
-
-        if ($this->apcuAvailable) {
-            $success = false;
-            $version = $this->apcuFetchValue($key, $success);
-            if (!$success) {
-                $version = 1;
-                $this->apcuStoreValue($key, $version);
+        self::forget($table);
+        if ($this->conn->inTransaction()) {
+            // Others still read the old rows until the commit, so clear again after it
+            if (!self::$pendingTables) {
+                register_shutdown_function([self::class, 'flushPendingTables']);
             }
-            return (int)$version;
-        }
-
-        if (!isset(self::$localTableVersions[$key])) {
-            self::$localTableVersions[$key] = 1;
-        }
-
-        return self::$localTableVersions[$key];
-    }
-
-    protected function invalidateTables(array $tables): void
-    {
-        if (empty($tables)) {
-            $tables = ['__global__'];
-        }
-
-        // Use enhanced auto-cache invalidation if available
-        if (class_exists('\App\Core\Cache\AutoCache')) {
-            foreach ($tables as $table) {
-                if ($table !== '__global__') {
-                    \App\Core\Cache\AutoCache::invalidateTable($table);
-                }
-            }
-        }
-
-        // Original invalidation logic (for backward compatibility)
-        foreach ($tables as $table) {
-            $table = strtolower($table);
-            $key = $this->cacheNamespace . 'table_version:' . $table;
-
-            if ($this->apcuAvailable) {
-                if ($this->apcuExists($key)) {
-                    $this->apcuIncrement($key);
-                } else {
-                    $this->apcuStoreValue($key, 2);
-                }
-            } else {
-                if (!isset(self::$localTableVersions[$key])) {
-                    self::$localTableVersions[$key] = 2;
-                } else {
-                    self::$localTableVersions[$key]++;
-                }
-
-                // Drop any stale local cache entries referencing this table
-                foreach (array_keys(self::$localCache) as $cacheKey) {
-                    if (strpos($cacheKey, $table . ':') !== false) {
-                        unset(self::$localCache[$cacheKey]);
-                    }
-                }
-            }
+            self::$pendingTables[$table] = true;
         }
     }
 
     /**
-     * Safe wrappers for APCu functions (so static analyzers don't require ext-apcu).
+     * Clear what was written inside a transaction that has now ended.
+     * Called by Transaction::commit(), the next cached read and at shutdown.
      */
-    private function apcuFetchValue(string $key, ?bool &$success = null)
+    public static function flushPendingTables(): void
     {
-        if (!$this->apcuAvailable || !function_exists('apcu_fetch')) {
-            $success = false;
-            return null;
+        $tables = array_keys(self::$pendingTables);
+        self::$pendingTables = [];
+        foreach ($tables as $table) {
+            self::forget((string)$table);
         }
-
-        return \call_user_func('apcu_fetch', $key, $success);
     }
 
-    private function apcuStoreValue(string $key, $value): void
+    private static function forget(string $table): void
     {
-        if (!$this->apcuAvailable || !function_exists('apcu_store')) {
-            return;
-        }
-
-        \call_user_func('apcu_store', $key, $value);
-    }
-
-    private function apcuExists(string $key): bool
-    {
-        return $this->apcuAvailable
-            && function_exists('apcu_exists')
-            && \call_user_func('apcu_exists', $key);
-    }
-
-    private function apcuIncrement(string $key): void
-    {
-        if (!$this->apcuAvailable || !function_exists('apcu_inc')) {
-            return;
-        }
-
-        \call_user_func('apcu_inc', $key);
+        $table === '*' ? AutoCache::invalidateAllTables() : AutoCache::invalidateTable($table);
     }
 }

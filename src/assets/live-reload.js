@@ -29,7 +29,7 @@
                 font-size: 11px;
                 font-family: monospace;
                 z-index: 99999;
-                box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+                border: 1px solid rgba(255,255,255,0.25);
                 transition: all 0.3s ease;
             }
             .__palm_status_success { background: #16a34a !important; }

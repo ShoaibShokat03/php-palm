@@ -13,7 +13,7 @@ class MiddlewareLoader
     protected array $middlewares = [];
     protected string $middlewaresPath;
 
-    public function __construct(string $middlewaresPath = null)
+    public function __construct(?string $middlewaresPath = null)
     {
         // Point to middlewares folder in root directory (outside /app)
         $this->middlewaresPath = $middlewaresPath ?? dirname(__DIR__, 2) . '/middlewares';

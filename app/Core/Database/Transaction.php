@@ -145,6 +145,7 @@ class Transaction
             if ($result) {
                 self::$level = 0;
                 self::$connections = [];
+                Db::flushPendingTables();
             }
             return $result;
         } else {

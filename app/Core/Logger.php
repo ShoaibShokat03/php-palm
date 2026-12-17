@@ -285,7 +285,7 @@ class Logger
     /**
      * Log database query
      */
-    public function query(string $sql, array $bindings = [], float $duration = null): void
+    public function query(string $sql, array $bindings = [], ?float $duration = null): void
     {
         $context = ['bindings' => $bindings];
         if ($duration !== null) {

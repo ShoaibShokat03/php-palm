@@ -371,12 +371,15 @@ class Route
         $next = $handler;
         foreach (array_reverse($middleware) as $middlewareItem) {
             $middlewareInstance = self::resolveMiddleware($middlewareItem);
-            if ($middlewareInstance instanceof MiddlewareInterface) {
-                $currentNext = $next;
-                $next = function (...$args) use ($middlewareInstance, $currentNext) {
-                    return $middlewareInstance->handle($currentNext, ...$args);
-                };
+            if ($middlewareInstance === null) {
+                // Never run the page without the check it asks for
+                throw new \RuntimeException("Middleware '{$middlewareItem}' was not found, or does not implement "
+                    . MiddlewareInterface::class . '. The route is blocked until this is fixed.');
             }
+            $currentNext = $next;
+            $next = function (...$args) use ($middlewareInstance, $currentNext) {
+                return $middlewareInstance->handle($currentNext, ...$args);
+            };
         }
 
         return $next;
@@ -396,10 +399,12 @@ class Route
             return new $middleware();
         }
 
-        // Try Frontend\Palm\Middleware namespace
-        $middlewareClass = 'Frontend\Palm\Middleware\\' . $middleware;
-        if (class_exists($middlewareClass) && is_subclass_of($middlewareClass, MiddlewareInterface::class)) {
-            return new $middlewareClass();
+        // Short name of a class in middlewares/ or Frontend\Palm\Middleware
+        foreach (['App\Middlewares\\', 'Frontend\Palm\Middleware\\'] as $namespace) {
+            $middlewareClass = $namespace . $middleware;
+            if (class_exists($middlewareClass) && is_subclass_of($middlewareClass, MiddlewareInterface::class)) {
+                return new $middlewareClass();
+            }
         }
 
         return null;
@@ -593,6 +598,9 @@ class Route
         $path = self::normalizePath($parsedUri['path'] ?? '/');
         self::$currentPath = $path;
 
+        // Writes must come from this site with a valid CSRF token
+        \App\Core\Security\RequestGuard::frontend($method, $path);
+
         // Parse query parameters and make them available
         if (isset($parsedUri['query'])) {
             parse_str($parsedUri['query'], $queryParams);
@@ -716,6 +724,9 @@ class Route
         // Load helpers.php only once per request
         self::ensureHelpersLoaded();
 
+        // Create the CSRF token while the session cookie can still be sent
+        \App\Core\Security\RequestGuard::prepareToken();
+
         // Check ViewCache for compiled output (production only)
         $cachedView = ViewCache::get($viewPath);
         if ($cachedView !== null) {
@@ -740,6 +751,12 @@ class Route
         require $viewPath;
         $content = ob_get_clean();
 
+        // Visual CMS: apply published overrides (or the draft + editor runtime
+        // for an authenticated editing session). No-op for untouched pages.
+        if (class_exists(\App\Cms\LiveEditor::class)) {
+            $content = \App\Cms\LiveEditor::filter($content, $slug, $layoutIdentifier);
+        }
+
         // Ensure Page::meta is initialized before accessing
         if (!isset(Page::$meta)) {
             Page::init();
@@ -760,18 +777,24 @@ class Route
         // Get cached layout path
         $layoutPath = self::getLayoutPath($layoutIdentifier);
 
-        // Generate ETag for view caching (production)
+        // Generate ETag for conditional requests (production only)
         $env = $_ENV['APP_ENV'] ?? $_SERVER['APP_ENV'] ?? 'production';
         if (strtolower($env) !== 'development' && strtolower($env) !== 'dev') {
-            // Use json_encode instead of serialize to avoid closure serialization errors
-            // and handle potential encoding errors gracefully
+            // Include user_id + session_id in ETag so the hash changes on login/logout.
+            // user_id ensures logged-in vs guest always differ; session_id covers
+            // session regeneration on logout (where user_id becomes null both ways).
+            $userId = \App\Core\App::getUserId();
+            $authKey = $userId ? ('u' . $userId) : ('g_' . (session_id() ?: 'none'));
             $dataHash = md5(json_encode($data, JSON_PARTIAL_OUTPUT_ON_ERROR));
-            $viewEtag = md5($slug . $dataHash . filemtime($viewPath) . filemtime($layoutPath));
+            $cmsVersion = class_exists(\App\Cms\LiveEditor::class) ? \App\Cms\LiveEditor::version() : '';
+            $viewEtag = md5($slug . $dataHash . $authKey . filemtime($viewPath) . filemtime($layoutPath) . $cmsVersion);
             require_once __DIR__ . '/ResponseOptimizer.php';
             ResponseOptimizer::etag($viewEtag);
 
-            // Set cache headers for HTML pages (short cache for dynamic content)
-            ResponseOptimizer::cache(300, true); // 5 minutes cache
+            // CRITICAL: Use noCache — forces the browser to always revalidate with
+            // the server before using a cached response. Without this, max-age lets
+            // the browser skip revalidation entirely, serving stale auth state.
+            ResponseOptimizer::noCache();
         }
 
         // Setup progressive loading optimizations

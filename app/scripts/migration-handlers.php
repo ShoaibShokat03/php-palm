@@ -199,6 +199,30 @@ function handleMigrateTestCommand(string $baseDir): void
 
 function handleDbSeedCommand(string $baseDir, array $args): void
 {
-    echo colorize("Running seeders...\n", 'cyan');
-    echo colorize("✓ Seeder functionality coming soon!\n", 'yellow');
+    // palm db:seed            → database/seeders/DatabaseSeeder.php
+    // palm db:seed UsersSeeder → database/seeders/UsersSeeder.php
+    $name = $args[0] ?? 'DatabaseSeeder';
+    if (!preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $name)) {
+        echo colorize("✗ Invalid seeder name: {$name}\n", 'red');
+        exit(1);
+    }
+
+    $file = $baseDir . '/database/seeders/' . $name . '.php';
+    if (!is_file($file)) {
+        echo colorize("Nothing to seed: database/seeders/{$name}.php not found\n", 'yellow');
+        return;
+    }
+
+    echo colorize("Running seeder {$name}...\n", 'cyan');
+    try {
+        require_once $file;
+        if (!class_exists($name) || !is_subclass_of($name, \App\Database\Seeder::class)) {
+            throw new RuntimeException("database/seeders/{$name}.php must define class {$name} extends App\\Database\\Seeder");
+        }
+        (new $name())->run();
+        echo colorize("✓ Seeded: {$name}\n", 'green');
+    } catch (Throwable $e) {
+        echo colorize("✗ Seeding failed: " . $e->getMessage() . "\n", 'red');
+        exit(1);
+    }
 }

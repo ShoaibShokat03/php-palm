@@ -64,7 +64,7 @@ class RateLimiter
     /**
      * Initialize rate limiter
      */
-    public static function init(string $storageDir = null): void
+    public static function init(?string $storageDir = null): void
     {
         self::$storageDir = $storageDir ?? (__DIR__ . '/../../../storage/ratelimit');
 

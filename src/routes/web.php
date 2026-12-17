@@ -7,7 +7,23 @@ use PhpPalm\Core\Request;
 use Frontend\Palm\Page;
 use App\Core\App;
 
-Route::get('/cache', function () {
+// The cache tools show server details and clear caches, so they work only in
+// local/debug mode (APP_DEBUG=true or APP_ENV=local). Elsewhere they are a 404.
+$cacheToolsAllowed = function (): bool {
+    if (App::isDebug()) {
+        return true;
+    }
+    http_response_code(404);
+    Route::render('home.error', [
+        'title' => '404 - Page Not Found',
+        'message' => 'Page not found',
+        'suggested_routes' => [],
+    ]);
+    return false;
+};
+
+Route::get('/cache', function () use ($cacheToolsAllowed) {
+    if (!$cacheToolsAllowed()) return;
     $cache = new PalmCache();
 
     Route::render('home.cache', [
@@ -18,7 +34,8 @@ Route::get('/cache', function () {
     ]);
 });
 
-Route::get('/cache-clear', function () {
+Route::get('/cache-clear', function () use ($cacheToolsAllowed) {
+    if (!$cacheToolsAllowed()) return;
     $target = $_GET['target'] ?? 'all';
     $format = strtolower($_GET['format'] ?? '');
     $cache = new PalmCache();
@@ -38,7 +55,8 @@ Route::get('/cache-clear', function () {
     echo json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
 });
 
-Route::post('/cache-clear', function () {
+Route::post('/cache-clear', function () use ($cacheToolsAllowed) {
+    if (!$cacheToolsAllowed()) return;
     $target = $_POST['target'] ?? 'all';
     $cache = new PalmCache();
     $result = $cache->clear($target);
@@ -56,8 +74,8 @@ Route::post('/cache-clear', function () {
 
 // Home page
 Route::get('/', Route::view('home.index', [
-    'title' => 'PHP Palm Frontend',
-    'message' => 'Welcome to your PHP Palm powered frontend!',
+    'title' => 'PHP Palm',
+    'message' => 'Routing, views, components and security in plain PHP. Edit a file, refresh, done.',
 ]), 'home');
 
 // About page
@@ -83,13 +101,16 @@ Route::get('/users', function () {
     $service = new UserService();
     $result = $service->getAll();
 
-    $users = $result['data']->toArray();
+    $data = $result['data'];
+    $users = is_array($data) ? $data : $data->toArray(); // JSON sample data is a plain array
     $meta = $result['meta'];
 
     Route::render('home.users', [
         'title' => 'Users',
         'users' => $users,
         'meta' => $meta,
+        'sampleData' => UserService::usesSampleData(),
+        'notice' => $_GET['notice'] ?? null,
     ]);
 }, 'users');
 
@@ -167,7 +188,10 @@ Route::post('/users/{id}/update', function ($id) {
 // Delete User
 Route::post('/users/{id}/delete', function ($id) {
     $service = new UserService();
-    $service->delete((int)$id);
+    $result = $service->delete((int)$id);
+    if (empty($result['success']) && UserService::usesSampleData()) {
+        App::redirectToRoute('/users', ['notice' => 'readonly']);
+    }
     App::redirectToRoute('/users');
 }, 'users.delete');
 
@@ -175,20 +199,47 @@ Route::post('/users/{id}/delete', function ($id) {
 // Demo page
 Route::get('/demo', function () {
     // Fluent API example with Open Graph
-    Page::title('Demo - PHP Palm')
-        ->description('Explore PHP Palm framework features and capabilities')
-        ->keywords(['demo', 'php palm', 'features'])
+    Page::title('Components - PHP Palm')
+        ->description('Buttons, alerts, badges, cards, forms, modals and pagination built with PHP Palm.')
+        ->keywords(['components', 'ui', 'php palm'])
         ->ogImage('/assets/images/demo-screenshot.jpg');
 
     // Both methods work! Route::view() returns ViewHandler which is auto-invoked
     // You can use either:
     return Route::view('home.demo', [
-        'title' => 'Demo Page',
+        'title' => 'Components',
     ]);
 
     // Or just call Route::render() directly (no return needed):
     // Route::render('home.demo', ['title' => 'Demo Page']);
 }, 'demo');
+
+// Components page: FormBuilder example with server-side validation
+Route::post('/demo', function () {
+    $input = [
+        'name' => trim((string)($_POST['name'] ?? '')),
+        'email' => trim((string)($_POST['email'] ?? '')),
+        'plan' => (string)($_POST['plan'] ?? 'team'),
+        'notes' => trim((string)($_POST['notes'] ?? '')),
+        'terms' => isset($_POST['terms']) ? '1' : '',
+    ];
+
+    $errors = [];
+    if (mb_strlen($input['name']) < 2) {
+        $errors['name'] = 'Enter your full name.';
+    }
+    if (!filter_var($input['email'], FILTER_VALIDATE_EMAIL)) {
+        $errors['email'] = 'Enter a valid email address.';
+    }
+
+    if ($errors) {
+        $_SESSION['_validation_errors'] = $errors;
+        $_SESSION['_old_input'] = $input;
+    } else {
+        \Frontend\Palm\FlashMessage::success('Account created for ' . $input['name'] . '. (Example only: nothing was saved.)');
+    }
+    App::redirect('/demo#' . ($errors ? 'forms' : 'alerts'));
+}, 'demo.submit');
 // Contact page
 Route::get('/contact', function () {
     // Set SEO meta tags
@@ -212,6 +263,7 @@ Route::post('/contact', function () {
         Route::render('home.contact', [
             'title' => 'Contact',
             'flash' => 'Please fill in all fields.',
+            'flashType' => 'danger',
             'prefill' => ['name' => $name, 'message' => $message],
         ]);
         return;

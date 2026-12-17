@@ -320,7 +320,6 @@ class ErrorHandler
             border-radius: 12px;
             border: 1px solid var(--color-border);
             overflow: hidden;
-            box-shadow: var(--shadow-lg);
         }
         
         .palm-error-header {
@@ -365,7 +364,6 @@ class ErrorHandler
             font-size: 15px;
             line-height: 1.6;
             color: #991b1b;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.02);
         }
         
         .error-location {
@@ -401,7 +399,6 @@ class ErrorHandler
             background: #064e3b;
             border-radius: 10px;
             overflow: hidden;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
         }
         
         .palm-code-context h3 {
@@ -480,7 +477,6 @@ class ErrorHandler
             border: 1px solid var(--color-border);
             position: relative;
             counter-increment: trace-counter;
-            box-shadow: 0 1px 2px rgba(0,0,0,0.02);
         }
 
         .palm-error-trace li::before {
@@ -636,7 +632,7 @@ HTML;
     protected static function isDevelopment(): bool
     {
         // Check environment variable or use default
-        return ($_ENV['DEBUG_MODE'] ?? $_ENV['APP_ENV'] ?? 'development') === 'development';
+        return ($_ENV['DEBUG_MODE'] ?? $_ENV['APP_ENV'] ?? 'production') === 'development';
     }
 
     /**

@@ -60,7 +60,7 @@ class InputValidator
     /**
      * Validate integer
      */
-    public static function validateInteger($value, int $min = null, int $max = null): bool
+    public static function validateInteger($value, ?int $min = null, ?int $max = null): bool
     {
         if (!is_numeric($value)) {
             return false;
@@ -82,7 +82,7 @@ class InputValidator
     /**
      * Validate string length
      */
-    public static function validateLength(string $value, int $min = null, int $max = null): bool
+    public static function validateLength(string $value, ?int $min = null, ?int $max = null): bool
     {
         $length = mb_strlen($value, 'UTF-8');
         

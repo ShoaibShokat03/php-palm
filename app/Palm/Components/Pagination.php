@@ -171,11 +171,11 @@ class Pagination extends Component
                 gap: 1rem;
                 padding: 1rem 0;
                 margin-top: 1.5rem;
-                border-top: 1px solid var(--color-border, #e5e7eb);
+                border-top: 1px solid var(--border, var(--color-border, #e5e7eb));
             }
 
             .pagination-info {
-                color: var(--color-text-light, #6b7280);
+                color: var(--text-muted, var(--color-text-light, #6b7280));
                 font-size: 0.875rem;
             }
 
@@ -191,28 +191,27 @@ class Pagination extends Component
                 align-items: center;
                 gap: 0.5rem;
                 font-size: 0.875rem;
-                color: var(--color-text-light, #6b7280);
+                color: var(--text-muted, var(--color-text-light, #6b7280));
             }
 
             .pagination-per-page select {
                 padding: 0.375rem 0.75rem;
-                border: 1px solid var(--color-border, #d1d5db);
+                border: 1px solid var(--border-strong, var(--color-border, #d1d5db));
                 border-radius: 0.375rem;
-                background: var(--color-surface, #fff);
-                color: var(--color-text, #374151);
+                background: var(--surface, var(--color-surface, #fff));
+                color: var(--text, var(--color-text, #374151));
                 font-size: 0.875rem;
                 cursor: pointer;
-                transition: border-color 0.2s, box-shadow 0.2s;
+                transition: border-color 0.2s;
             }
 
             .pagination-per-page select:hover {
-                border-color: var(--color-primary, #10b981);
+                border-color: var(--primary, var(--color-primary, #10b981));
             }
 
             .pagination-per-page select:focus {
-                outline: none;
-                border-color: var(--color-primary, #10b981);
-                box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.1);
+                outline: 2px solid var(--primary, var(--color-primary, #10b981));
+                outline-offset: 1px;
             }
 
             .pagination-buttons {
@@ -235,38 +234,38 @@ class Pagination extends Component
                 min-width: 2.25rem;
                 height: 2.25rem;
                 padding: 0 0.5rem;
-                border: 1px solid var(--color-border, #d1d5db);
+                border: 1px solid var(--border-strong, var(--color-border, #d1d5db));
                 border-radius: 0.375rem;
-                background: var(--color-surface, #fff);
-                color: var(--color-text, #374151);
+                background: var(--surface, var(--color-surface, #fff));
+                color: var(--text, var(--color-text, #374151));
                 font-size: 0.875rem;
                 font-weight: 500;
                 text-decoration: none;
                 cursor: pointer;
-                transition: all 0.2s;
+                transition: background-color 0.2s, border-color 0.2s, color 0.2s;
             }
 
             .pagination-btn:hover:not(.disabled):not(.active) {
-                border-color: var(--color-primary, #10b981);
-                color: var(--color-primary, #10b981);
-                background: rgba(16, 185, 129, 0.05);
+                border-color: var(--primary, var(--color-primary, #10b981));
+                color: var(--primary, var(--color-primary, #10b981));
+                background: var(--surface-muted, rgba(16, 185, 129, 0.05));
             }
 
             .pagination-btn.active {
-                background: var(--color-primary, #10b981);
-                border-color: var(--color-primary, #10b981);
-                color: white;
+                background: var(--primary, var(--color-primary, #10b981));
+                border-color: var(--primary, var(--color-primary, #10b981));
+                color: var(--on-primary, #fff);
             }
 
             .pagination-btn.disabled {
                 opacity: 0.5;
                 cursor: not-allowed;
-                background: var(--color-bg-alt, #f3f4f6);
+                background: var(--surface-muted, var(--color-bg-alt, #f3f4f6));
             }
 
             .pagination-ellipsis {
                 padding: 0 0.5rem;
-                color: var(--color-text-muted, #9ca3af);
+                color: var(--text-subtle, var(--color-text-muted, #9ca3af));
             }
 
             .pagination-prev span,
@@ -301,7 +300,7 @@ class Pagination extends Component
             .pagination-empty {
                 text-align: center;
                 padding: 2rem;
-                color: var(--color-text-muted, #9ca3af);
+                color: var(--text-subtle, var(--color-text-muted, #9ca3af));
                 font-size: 0.875rem;
             }
         </style>

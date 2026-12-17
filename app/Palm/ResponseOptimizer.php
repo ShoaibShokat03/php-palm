@@ -21,6 +21,9 @@ class ResponseOptimizer
         if (self::$compressionEnabled && !ob_get_level()) {
             self::startCompression();
         }
+
+        // Always enable HTML PWA and injection optimizations
+        self::enableHtmlOptimization();
     }
 
     /**
@@ -201,6 +204,9 @@ class ResponseOptimizer
         header('Cache-Control: no-cache, no-store, must-revalidate');
         header('Pragma: no-cache');
         header('Expires: 0');
+        // Tell intermediate caches (CDN, proxy) that the response varies
+        // by the session cookie — prevents serving one user's page to another
+        header('Vary: Cookie', false);
     }
 
     /**
@@ -268,22 +274,34 @@ class ResponseOptimizer
      * Adds minification as the outermost buffer (runs last)
      * Works with existing output buffers (CSRF injector, compression, etc.)
      */
-    public static function enableHtmlMinification(): void
+    /**
+     * Enable HTML optimization and PWA injection
+     * Works in both development and production
+     */
+    public static function enableHtmlOptimization(): void
     {
-        // Add minification as the outermost buffer
-        // This will run after all other buffers (CSRF, compression, etc.)
         ob_start(function ($buffer) {
-            // Only minify if it looks like HTML
+            // Only optimize if it looks like HTML
             if (stripos($buffer, '<html') !== false || stripos($buffer, '<!doctype') !== false) {
-                $minified = self::minifyHtml($buffer);
+                // Minify only in production
+                $env = $_ENV['APP_ENV'] ?? $_SERVER['APP_ENV'] ?? 'production';
+                $isProduction = strtolower($env) !== 'development' && strtolower($env) !== 'dev';
+                
+                $content = $isProduction ? self::minifyHtml($buffer) : $buffer;
 
-                // Inject progressive loading optimizations
+                // Inject progressive loading and PWA optimizations
                 require_once __DIR__ . '/ProgressiveResourceLoader.php';
-                $optimized = ProgressiveResourceLoader::injectOptimizations($minified);
-
-                return $optimized;
+                return ProgressiveResourceLoader::injectOptimizations($content);
             }
             return $buffer;
         });
+    }
+
+    /**
+     * @deprecated Use enableHtmlOptimization instead
+     */
+    public static function enableHtmlMinification(): void
+    {
+        // No-op - now handled by init -> enableHtmlOptimization
     }
 }

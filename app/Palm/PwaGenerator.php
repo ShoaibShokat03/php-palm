@@ -27,7 +27,7 @@ class PwaGenerator
      */
     public static function init(string $baseDir): void
     {
-        self::$publicPath = $baseDir . '/public';
+        self::$publicPath = rtrim($baseDir, '/') . '/public';
     }
 
     /**
@@ -36,10 +36,14 @@ class PwaGenerator
     public static function generateManifest(array $config = []): bool
     {
         $manifest = array_merge(self::$defaultManifest, $config);
-        
+
         // Ensure icons array exists
         if (empty($manifest['icons'])) {
             $manifest['icons'] = self::generateDefaultIcons();
+        }
+
+        if (!is_dir(self::$publicPath)) {
+            mkdir(self::$publicPath, 0755, true);
         }
 
         $manifestFile = self::$publicPath . '/manifest.json';
@@ -54,42 +58,42 @@ class PwaGenerator
     public static function generateServiceWorker(array $config = []): bool
     {
         $cacheName = $config['cache_name'] ?? 'palm-cache-v1';
-        $precacheFiles = $config['precache'] ?? [];
+        $precacheFiles = $config['precache'] ?? ['/'];
         $offlinePage = $config['offline_page'] ?? '/offline.html';
         $version = $config['version'] ?? '1.0.0';
+        $timestamp = date('Y-m-d H:i:s');
+
+        $precacheJson = json_encode($precacheFiles, JSON_PRETTY_PRINT);
 
         $swContent = <<<JS
-// Service Worker for PHP Palm PWA
-// Generated: <?= date('Y-m-d H:i:s') ?>
+/**
+ * PHP Palm Service Worker
+ * Generated: {$timestamp}
+ * Version: {$version}
+ */
 
 const CACHE_NAME = '{$cacheName}';
 const OFFLINE_PAGE = '{$offlinePage}';
-const VERSION = '{$version}';
 
-const PRECACHE_FILES = <?= json_encode($precacheFiles, JSON_PRETTY_PRINT) ?>;
+const PRECACHE_FILES = {$precacheJson};
 
 // Install event - precache files
 self.addEventListener('install', (event) => {
-    console.log('[Service Worker] Installing...');
     event.waitUntil(
         caches.open(CACHE_NAME)
-            .then((cache) => {
-                console.log('[Service Worker] Precaching files');
-                return cache.addAll(PRECACHE_FILES);
-            })
+            // Cache each file on its own: one missing file must not stop the install
+            .then((cache) => Promise.allSettled(PRECACHE_FILES.map((url) => cache.add(url))))
             .then(() => self.skipWaiting())
     );
 });
 
 // Activate event - clean up old caches
 self.addEventListener('activate', (event) => {
-    console.log('[Service Worker] Activating...');
     event.waitUntil(
         caches.keys().then((cacheNames) => {
             return Promise.all(
                 cacheNames.map((cacheName) => {
                     if (cacheName !== CACHE_NAME) {
-                        console.log('[Service Worker] Deleting old cache:', cacheName);
                         return caches.delete(cacheName);
                     }
                 })
@@ -98,59 +102,35 @@ self.addEventListener('activate', (event) => {
     );
 });
 
-// Fetch event - serve from cache, fallback to network
+// Fetch event - Network-first with cache fallback
 self.addEventListener('fetch', (event) => {
-    // Skip non-GET requests
-    if (event.request.method !== 'GET') {
-        return;
-    }
-
-    // Skip cross-origin requests
-    if (!event.request.url.startsWith(self.location.origin)) {
-        return;
-    }
+    if (event.request.method !== 'GET') return;
+    if (!event.request.url.startsWith(self.location.origin)) return;
 
     event.respondWith(
-        caches.match(event.request)
-            .then((cachedResponse) => {
-                // Return cached version if available
-                if (cachedResponse) {
-                    return cachedResponse;
-                }
-
-                // Fetch from network
-                return fetch(event.request)
-                    .then((response) => {
-                        // Don't cache non-successful responses
-                        if (!response || response.status !== 200 || response.type !== 'basic') {
-                            return response;
-                        }
-
-                        // Clone response for caching
-                        const responseToCache = response.clone();
-
-                        caches.open(CACHE_NAME)
-                            .then((cache) => {
-                                cache.put(event.request, responseToCache);
-                            });
-
-                        return response;
-                    })
-                    .catch(() => {
-                        // Network failed, return offline page for navigation requests
-                        if (event.request.mode === 'navigate') {
-                            return caches.match(OFFLINE_PAGE);
-                        }
+        fetch(event.request)
+            .then((response) => {
+                // If successful, clone and cache
+                if (response.status === 200) {
+                    const responseToCache = response.clone();
+                    caches.open(CACHE_NAME).then((cache) => {
+                        cache.put(event.request, responseToCache);
                     });
+                }
+                return response;
+            })
+            .catch(() => {
+                // Network failed, try cache
+                return caches.match(event.request).then((cachedResponse) => {
+                    if (cachedResponse) return cachedResponse;
+                    
+                    // Offline fallback for navigation
+                    if (event.request.mode === 'navigate') {
+                        return caches.match(OFFLINE_PAGE);
+                    }
+                });
             })
     );
-});
-
-// Message event - handle messages from client
-self.addEventListener('message', (event) => {
-    if (event.data && event.data.type === 'SKIP_WAITING') {
-        self.skipWaiting();
-    }
 });
 JS;
 
@@ -165,13 +145,18 @@ JS;
     {
         return [
             [
-                'src' => '/icon-192x192.png',
+                'src' => '/favicon.ico',
+                'sizes' => '32x32',
+                'type' => 'image/x-icon',
+            ],
+            [
+                'src' => '/icon-192.png',
                 'sizes' => '192x192',
                 'type' => 'image/png',
                 'purpose' => 'any maskable',
             ],
             [
-                'src' => '/icon-512x512.png',
+                'src' => '/icon-512.png',
                 'sizes' => '512x512',
                 'type' => 'image/png',
                 'purpose' => 'any maskable',
@@ -184,35 +169,29 @@ JS;
      */
     public static function generateMetaTags(array $config = []): string
     {
-        $manifest = array_merge(self::$defaultManifest, $config);
+        $name = htmlspecialchars($config['name'] ?? 'App');
+        $shortName = htmlspecialchars($config['short_name'] ?? $name);
+        $themeColor = htmlspecialchars($config['theme_color'] ?? '#000000');
         
-        $html = '';
+        $html = "<!-- PWA Primary Tags -->\n";
+        $html .= "    <meta name=\"mobile-web-app-capable\" content=\"yes\">\n";
+        $html .= "    <meta name=\"apple-mobile-web-app-capable\" content=\"yes\">\n";
+        $html .= "    <meta name=\"apple-mobile-web-app-status-bar-style\" content=\"default\">\n";
+        $html .= "    <meta name=\"apple-mobile-web-app-title\" content=\"{$shortName}\">\n";
+        $html .= "    <meta name=\"theme-color\" content=\"{$themeColor}\">\n";
+        $html .= "    <link rel=\"manifest\" href=\"/manifest.json\">\n";
         
-        // Manifest link
-        $html .= '<link rel="manifest" href="/manifest.json">' . "\n    ";
-        
-        // Theme color
-        if (isset($manifest['theme_color'])) {
-            $html .= '<meta name="theme-color" content="' . htmlspecialchars($manifest['theme_color']) . '">' . "\n    ";
-        }
-        
-        // Apple touch icon
-        $html .= '<meta name="apple-mobile-web-app-capable" content="yes">' . "\n    ";
-        $html .= '<meta name="apple-mobile-web-app-status-bar-style" content="default">' . "\n    ";
-        if (isset($manifest['name'])) {
-            $html .= '<meta name="apple-mobile-web-app-title" content="' . htmlspecialchars($manifest['short_name'] ?? $manifest['name']) . '">' . "\n    ";
-        }
-        
-        // Icons
-        if (!empty($manifest['icons'])) {
-            foreach ($manifest['icons'] as $icon) {
-                if (isset($icon['src']) && isset($icon['sizes'])) {
-                    $html .= '<link rel="icon" sizes="' . htmlspecialchars($icon['sizes']) . '" href="' . htmlspecialchars($icon['src']) . '">' . "\n    ";
+        // Use the first icon as apple-touch-icon if provided
+        if (!empty($config['icons'])) {
+            foreach ($config['icons'] as $icon) {
+                if (isset($icon['sizes']) && $icon['sizes'] === '192x192') {
+                    $html .= "    <link rel=\"apple-touch-icon\" href=\"{$icon['src']}\">\n";
+                    break;
                 }
             }
         }
         
-        return rtrim($html);
+        return $html;
     }
 
     /**
@@ -221,16 +200,10 @@ JS;
     public static function getServiceWorkerScript(): string
     {
         return <<<JS
-<script>
+<script id="palm-pwa-sw">
 if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js')
-            .then((registration) => {
-                console.log('Service Worker registered:', registration);
-            })
-            .catch((error) => {
-                console.log('Service Worker registration failed:', error);
-            });
+        navigator.serviceWorker.register('/sw.js').catch(err => console.log('SW registration failed:', err));
     });
 }
 </script>

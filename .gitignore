@@ -23,6 +23,8 @@ build/
 coverage/
 
 # Environment files
+config/.env
+.env
 
 
 # PHP
@@ -49,6 +51,7 @@ composer.lock
 .palm-ws-server.log
 
 # Compiled assets
+database/migrations/sql/
 src/assets/compiled/
 storage/cache/assets/
 

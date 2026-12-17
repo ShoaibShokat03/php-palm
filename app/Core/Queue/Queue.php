@@ -121,7 +121,7 @@ class Queue
     /**
      * Process all pending jobs
      */
-    public function work(int $maxJobs = null): int
+    public function work(?int $maxJobs = null): int
     {
         $processed = 0;
         
@@ -155,7 +155,7 @@ class Queue
         return self::getInstance()->process();
     }
 
-    public static function workStatic(int $maxJobs = null): int
+    public static function workStatic(?int $maxJobs = null): int
     {
         return self::getInstance()->work($maxJobs);
     }

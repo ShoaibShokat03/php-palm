@@ -39,6 +39,16 @@ class App
                 return Session::get($key, $default);
             }
 
+            public function setFlash(string $key, $value): void
+            {
+                Session::setFlash($key, $value);
+            }
+
+            public function getFlash(string $key, $default = null)
+            {
+                return Session::getFlash($key, $default);
+            }
+
             public function remove(string $key): void
             {
                 Session::remove($key);
@@ -79,12 +89,16 @@ class App
     public static function user()
     {
         return new class {
+            private static $cachedUser = null;
+
             /**
              * Get current logged in user
              * Usage: App::user()->get()
              */
             public function get()
             {
+                if (self::$cachedUser !== null) return self::$cachedUser;
+
                 // Get user ID from session
                 $userId = Session::get('user_id');
 
@@ -103,7 +117,8 @@ class App
 
                 if (class_exists($modelClass) && method_exists($modelClass, 'find')) {
                     // Find user by ID using Model
-                    return $modelClass::find($userId);
+                    self::$cachedUser = $modelClass::find($userId);
+                    return self::$cachedUser;
                 }
 
                 return null;
@@ -146,6 +161,114 @@ class App
                 Session::regenerateId();
             }
         };
+    }
+
+    /**
+     * Whether error details may be shown in responses: APP_DEBUG=true, or a
+     * local/development APP_ENV. Off when config/.env sets neither.
+     */
+    public static function isDebug(): bool
+    {
+        $debug = $_ENV['APP_DEBUG'] ?? null;
+        if ($debug !== null) {
+            return filter_var($debug, FILTER_VALIDATE_BOOLEAN);
+        }
+        return in_array(strtolower((string)($_ENV['APP_ENV'] ?? 'production')), ['local', 'dev', 'development'], true);
+    }
+
+    /**
+     * Whether the app uses a database: DATABASE_ENABLED in config/.env.
+     * Missing means on, so sites that never set it keep working.
+     */
+    public static function databaseEnabled(): bool
+    {
+        $value = $_ENV['DATABASE_ENABLED'] ?? getenv('DATABASE_ENABLED');
+        if ($value === false || $value === null || $value === '') {
+            return true;
+        }
+        return filter_var($value, FILTER_VALIDATE_BOOLEAN);
+    }
+
+    /**
+     * Error details to add to an API error response: empty unless isDebug().
+     */
+    public static function errorDetails(\Throwable $e): array
+    {
+        return self::isDebug()
+            ? ['error_detail' => $e->getMessage(), 'file' => $e->getFile(), 'line' => $e->getLine()]
+            : [];
+    }
+
+    /**
+     * Get Normalized Client IP
+     */
+    public static function ip(): string
+    {
+        return Request::ip() ?? '';
+    }
+
+    /**
+     * Get current user ID (null if guest)
+     */
+    public static function getUserId(): ?int
+    {
+        $user = self::user()->get();
+        return $user ? (int)($user->id ?? $user['id'] ?? null) : null;
+    }
+
+    public static function isLogin()
+    {
+        return self::user()->get() !== null;
+    }
+
+
+    public static function isAdmin()
+    {
+        if (!self::isLogin()) {
+            return false;
+        }
+        return self::user()->get()->role === 'admin';
+    }
+
+    public static function isSuperAdmin()
+    {
+        if (!self::isLogin()) {
+            return false;
+        }
+        return in_array(self::user()->get()->role ?? null, ['superadmin', 'super_admin'], true);
+    }
+    public static function isUser()
+    {
+        if (!self::isLogin()) {
+            return false;
+        }
+        return self::user()->get()->role === 'user';
+    }
+
+    public static function isGuest()
+    {
+        return self::user()->get() === null;
+    }
+    /**
+     * Get Application Setting from database
+     * Usage: App::getAppSetting('delivery_charge', '0')
+     */
+    public static function getAppSetting(string $key, $default = null)
+    {
+        try {
+            $setting = \App\Modules\ApplicationSettings\Model::where('key', $key)->one();
+            return $setting ? $setting->value : $default;
+        } catch (\Exception $e) {
+            return $default;
+        }
+    }
+
+    /**
+     * Shorter alias for getAppSetting
+     */
+    public static function setting(string $key, $default = null)
+    {
+        return self::getAppSetting($key, $default);
     }
 
     /**
@@ -231,6 +354,14 @@ class App
         $url = self::route($path, $params);
         header('Location: ' . $url);
         exit;
+    }
+
+    /**
+     * Get Database Instance
+     */
+    public static function db(): \App\Database\Db
+    {
+        return new \App\Database\Db();
     }
     protected static function loadConfig(): void
     {
