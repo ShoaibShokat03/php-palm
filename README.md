@@ -2,9 +2,10 @@
 
 **The Modern, Modular, Developer-Friendly PHP Framework**
 
-> Build powerful PHP applications with clean code, zero boilerplate, and a smile on your face.
+> Build powerful PHP applications with clean code, zero boilerplate, and no JavaScript build step.
 
-[![PHP Version](https://img.shields.io/badge/PHP-8.0%2B-blue)](https://php.net)
+[![PHP Version](https://img.shields.io/badge/PHP-8.1%2B-blue)](https://php.net)
+[![Packagist](https://img.shields.io/packagist/v/php-palm/project)](https://packagist.org/packages/php-palm/project)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 ---
@@ -13,34 +14,59 @@
 
 **PHP Palm** combines the simplicity of a micro-framework with the power of enterprise-grade features:
 
-- 🚀 **Generate Full Modules in Seconds** - `palm make:module Products` creates Controller, Service, Model in one command
+- 🚀 **Generate Full Modules in Seconds** - `palm make module Products` creates Controller, Service, Model and routes
 - 🛡️ **NestJS-Style Validation** - Use PHP 8 Attributes (`#[Required]`, `#[IsEmail]`) in your Models
 - 🔌 **HMVC Architecture** - Call routes like functions (`UserModule::get('/users')`) - no HTTP overhead!
 - ⚡ **ActiveRecord ORM** - Fluent queries (`User::where('active', 1)->all()`)
-- 🎨 **Complete Frontend System** - Views, Components, Hot Reload, PWA, SEO tools
-- 🔒 **Production-Ready Security** - CSRF, XSS, CSP, Rate Limiting out of the box
+- 🎨 **Complete Frontend System** - Views, UI components, light/dark theme, PWA, SEO tools
+- 🗄️ **Database Optional** - Starts with no database server; switch MySQL on when you are ready
+- 🔒 **Secure by Default** - CSRF on every form, admin-only API, XSS escaping, security headers, rate limiting
 
 ---
 
 ## 🚀 Quick Start
 
 ```bash
-# 1. Install
-composer create-project php-palm/framework my-app
+# 1. Install (creates config/.env for you)
+composer create-project php-palm/project my-app
 cd my-app
 
-# 2. Configure
-cp config/.env.example config/.env
-# Edit config/.env with your database credentials
-
-# 3. Start Development Server (with hot reload!)
-palm serve
-
-# 4. Create Your First Feature
-palm make:module Products
+# 2. Start the development server (opens your browser)
+php app/scripts/palm.php serve
 ```
 
-**That's it!** Your API is live at `http://localhost:8000/products` 🎉
+On Windows you can type `palm serve` instead: `palm.bat` in the project root runs the same CLI.
+Your app is live at `http://localhost:8000` (the next free port is used if 8000 is busy).
+
+**The starter pages:**
+
+| Page | What it shows |
+|------|---------------|
+| `/` | Home page |
+| `/demo` | Live gallery of every UI component, with the code for each |
+| `/users` | A complete CRUD module (search, sort, paging, create, edit, delete) |
+| `/about`, `/contact` | Simple pages and a form with validation |
+| `/cache` | View and component cache (only while `APP_DEBUG` is on) |
+
+### Turning the database on
+
+The database is **off** by default, so the app runs without MySQL. While it is off, `/users` shows sample
+users from `database/data/users.json` (read only).
+
+```env
+# config/.env
+DATABASE_ENABLED=true
+DATABASE_SERVER_NAME=localhost
+DATABASE_USERNAME=root
+DATABASE_PASSWORD=
+DATABASE_NAME=palm
+```
+
+```bash
+php app/scripts/palm.php setup   # creates the database, runs migrations, adds an admin user
+```
+
+`setup` is safe to run again: it only creates what is missing.
 
 ---
 
@@ -55,7 +81,7 @@ class ProductModel extends BaseModel {
     protected string $table = 'products';
 
     #[Required]
-    #[IsString #[Length(min: 3)]
+    #[IsString, Length(min: 3)]
     public string $name;
 
     #[Required]
@@ -70,7 +96,7 @@ Validation happens automatically. No boilerplate:
 
 ```php
 public function create(array $data) {
-    // ✨ Magic: validates AND hydrates
+    // ✨ validates AND hydrates
     $product = ProductModel::validate($data);
     $product->save();
     return $product;
@@ -79,42 +105,45 @@ public function create(array $data) {
 
 ### 3. That's It!
 
-The Controller, Routes, and everything else was generated for you by `palm make:module`.
+The Controller, Routes, and everything else was generated for you by `palm make module`.
 
 ---
 
 ## 📚 Features
 
 ### 🛠️ Developer Experience
-- **20+ CLI Commands** - Generate code, manage migrations, optimize production
-- **Hot Reload** - WebSocket-based instant browser refresh
-- **Auto-completion** - Full IDE support with type hints
+- **Palm CLI** - Generate code, run migrations and seeders, manage caches and logs
+- **Dev server** - Clear request logs (`time status method path duration`), opens your browser
+- **Hot Reload** - Optional instant browser refresh (`HOT_RELOAD_ENABLED=true`)
+- **One-step setup** - `palm setup` creates `config/.env`, the database, tables and default data
 
 ### 🗄️ Database
+- **Optional** - `DATABASE_ENABLED=false` runs the app with no database server
 - **ActiveRecord ORM** - Intuitive database operations
 - **Query Builder** - Fluent interface for complex queries
-- **Migrations** - Version control for your database
-- **Seeders** - Populate test data easily
+- **Migrations** - Version control for your database (`->unique()`, foreign keys, indexes)
+- **Seeders** - `palm db:seed` runs `database/seeders/DatabaseSeeder.php`
 
 ### 🔐 Security
-- **CSRF Protection** - Auto-injected tokens
+- **CSRF Protection** - Every form POST/PUT/PATCH/DELETE is checked; tokens are added to pages automatically
+- **Protected API** - `/api/*` is admin-only unless you list a route as public
 - **XSS Protection** - Safe output helpers
 - **SQL Injection Protection** - Prepared statements
 - **Security Headers** - CSP, X-Frame-Options, HSTS
 - **Rate Limiting** - Per-route protection
 
 ### 🎨 Frontend
-- **Palm Views** - PHP templating with `.palm.php` extension
-- **Component System** - Reusable UI components
-- **PWA Support** - Progressive Web App generation
+- **Palm Views** - PHP templating with `.palm.php` files
+- **UI Components** - Alert, Badge, Button, Card, Modal, Spinner, Pagination, plus FormBuilder, FlashMessage and Breadcrumb
+- **Built-in design** - `src/assets/palm.css` (flat, no box shadows, AA contrast) with light and dark themes
+- **PWA Support** - Manifest and service worker generation
 - **SEO Tools** - Meta tags, sitemaps, Open Graph
-- **Asset Optimization** - Minification, lazy loading
 
 ### ⚡ Performance
 - **Route Caching** - Zero overhead in production
 - **View Caching** - Pre-compiled templates
 - **Gzip/Brotli** - Automatic compression
-- **Progressive Loading** - Smart asset management
+- **Progressive Loading** - Early `<head>` flush and smart asset loading
 - **Internal Calls** - HMVC pattern (no HTTP overhead)
 
 ---
@@ -124,17 +153,19 @@ The Controller, Routes, and everything else was generated for you by `palm make:
 ### **[👉 Read the Complete Documentation (DOCS.md)](DOCS.md)**
 
 **Quick Links:**
-- [CLI Commands Reference](DOCS.md#cli-commands)
-- [Module System Guide](DOCS.md#module-system)
-- [Validation Attributes](DOCS.md#model-validation)
-- [ActiveRecord ORM](DOCS.md#activerecord-orm)
-- [Routing & Internal Calls](DOCS.md#routing)
-- [Frontend Features](DOCS.md#frontend-features)
+- [CLI Commands Reference](DOCS.md#-cli-commands)
+- [Module System Guide](DOCS.md#-module-system)
+- [Validation Attributes](DOCS.md#-model-validation)
+- [ActiveRecord ORM](DOCS.md#️-activerecord-orm)
+- [Routing & Internal Calls](DOCS.md#-routing)
+- [Frontend & UI Components](DOCS.md#-frontend-features)
+- [Security](DOCS.md#-security)
 
 **Additional Guides:**
 - [ActiveRecord Usage](ACTIVERECORD_USAGE.md) - Detailed ORM guide
-- [Internal Routes](MODULE_INTERNAL_ROUTES.md) - HMVC pattern explained
+- [Middleware Usage](MIDDLEWARE_USAGE.md) - Route and global middleware
 - [SEO Meta Tags](SEO_META_TAGS.md) - SEO tools guide
+- [Changelog](CHANGELOG.md) - What changed in each version
 
 ---
 
@@ -142,7 +173,7 @@ The Controller, Routes, and everything else was generated for you by `palm make:
 
 **Perfect for:**
 - ✅ RESTful APIs
-- ✅ Full-stack web applications  
+- ✅ Full-stack web applications
 - ✅ Internal admin panels
 - ✅ Microservices
 - ✅ Rapid prototyping
@@ -158,47 +189,56 @@ The Controller, Routes, and everything else was generated for you by `palm make:
 
 ```
 my-app/
-├── modules/          # Your modules (auto-generated)
-│   └── Products/
+├── modules/              # Your modules (generated by palm make module)
+│   └── Users/
 │       ├── Module.php
 │       ├── Controller.php
 │       ├── Service.php
 │       └── Model.php
-├── src/              # Frontend (views, layouts, assets)
-│   ├── views/
-│   ├── layouts/
-│   └── routes/
-├── app/              # Framework core
+├── src/                  # Frontend
+│   ├── routes/web.php    # Page routes
+│   ├── layouts/main.php  # Header, navigation, footer
+│   ├── views/home/       # *.palm.php views
+│   └── assets/           # palm.css, palm.js
+├── app/                  # Framework core
 │   ├── Core/
-│   └── Palm/
-├── config/           # Configuration
-│   └── .env
-├── database/         # Migrations & seeders
-├── public/           # Public assets
-└── palm              # CLI tool
+│   ├── Database/
+│   ├── Palm/
+│   └── scripts/          # Palm CLI (palm.php) and setup
+├── config/               # .env (yours, not committed), app.config.php, cors.php
+├── database/             # migrations/, seeders/, data/users.json
+├── routes/api.php        # API routes
+├── public/               # Public files served at the site root
+├── index.php             # Front controller
+└── palm.bat              # Windows CLI launcher
 ```
 
 ---
 
 ## 🔥 CLI Examples
 
+Run the CLI with `php app/scripts/palm.php <command>` (or `palm <command>` on Windows).
+
 ```bash
 # Code Generation
-palm make:module Users                    # Full CRUD module
-palm make:model Products Product          # Just a model
-palm make:component Button                # UI component
+palm make module Products                 # Full CRUD module
+palm make model Products Product          # Just a model
+palm make component Button                # UI component
+palm make frontend                        # src/ pages, layout and styles
 
 # Database
+palm setup                                # .env, database, tables, default data
 palm make:migration create_orders_table
 palm migrate                              # Run migrations
 palm db:seed                              # Seed database
 
 # Development
-palm serve                                # Dev server + hot reload
+palm serve                                # Dev server
+palm serve 8080 --no-open                 # Other port, don't open the browser
 palm logs:tail                            # Watch logs in real-time
 
 # Production
-palm optimize                             # Cache everything
+palm optimize                             # Minify CSS/JS
 palm cache:clear                          # Clear all caches
 ```
 
@@ -221,8 +261,8 @@ MIT License - feel free to use Palm in your projects!
 
 ## 💬 Community
 
-- **Issues**: [GitHub Issues](https://github.com/your-repo/php-palm/issues)
-- **Discussions**: [GitHub Discussions](https://github.com/your-repo/php-palm/discussions)
+- **Issues**: [GitHub Issues](https://github.com/ShoaibShokat03/php-palm/issues)
+- **Packagist**: [php-palm/project](https://packagist.org/packages/php-palm/project)
 
 ---
 

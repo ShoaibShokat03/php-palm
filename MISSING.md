@@ -8,14 +8,14 @@ No test helpers - No factories, seeders, or test utilities
 No mocking support - No dependency injection for testing
 Why it matters: Modern frameworks (Laravel, Symfony) have robust testing built-in. Without testing, developers can't ensure code quality or prevent regressions.
 
-2. Database Migrations & Seeders ⚠️ HIGH PRIORITY
-Status: Partially Missing
+2. Database Migrations & Seeders ✅ DONE (v0.3.0)
+Status: Available
 
-No migration system - Can't version control database schema changes
-No seeders - Can't populate test/dev data easily
-No schema builder - Must write raw SQL for table creation
-No rollback mechanism - Can't undo database changes
-Why it matters: Laravel's migrations are essential for team development and deployment. You need palm make:migration and palm migrate commands.
+Migrations - palm make:migration, palm migrate, migrate:status
+Rollback - palm migrate:rollback, migrate:reset, migrate:refresh
+Schema builder - Blueprint with columns, indexes, unique keys and foreign keys
+Seeders - palm make:seeder and palm db:seed (classes extending App\Database\Seeder)
+Still missing: model factories for test data.
 
 3. Advanced ORM Features 📊
 Status: Basic ActiveRecord exists, but missing:

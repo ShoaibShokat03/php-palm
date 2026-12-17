@@ -1,0 +1,55 @@
+# Changelog
+
+All notable changes to PHP Palm. Versions follow the tags on
+[GitHub](https://github.com/ShoaibShokat03/php-palm/tags) and
+[Packagist](https://packagist.org/packages/php-palm/project).
+
+## [0.3.1] - 2026-12-18
+
+### Documentation
+- README: correct install command (`composer create-project php-palm/project`), PHP 8.1+, how to run the
+  CLI (`php app/scripts/palm.php`, or `palm` on Windows), database on/off, starter pages, project structure.
+- DOCS: CLI tables match the real commands (`palm make module`, `palm serve [port]`, `palm setup`,
+  `palm db:seed [Name]`...), page routes, UI styles and components, modals, forms, `Page::` SEO API,
+  class-based seeders, CSRF and API protection settings, configuration and `.env` keys.
+- New `CHANGELOG.md`. `MISSING.md`: migrations and seeders marked as done.
+
+## [0.3.0] - 2026-12-18
+
+### Added
+- New UI in `src/assets/palm.css` and `palm.js`: flat design with no box shadows, the Palm emerald and
+  amber colours with WCAG AA text contrast, light and dark themes, mobile menu, accessible modals.
+- `/demo` is a live gallery of every UI component with its code; the Users CRUD page is redesigned and
+  asks before deleting.
+- `palm make frontend` creates the same design from `app/scripts/stubs/frontend/`.
+- `DATABASE_ENABLED` in `config/.env` (off by default). While it is off, `/users` serves sample users from
+  `database/data/users.json`; `App::databaseEnabled()` reports the mode.
+- `palm setup` / `app/scripts/setup.php` (run by `composer create-project`): creates `config/.env` from
+  `config/.env.example`, the storage folders and, when the database is on, the database, tables and an admin user.
+- `users` table migration, `DatabaseSeeder`, and a working `palm db:seed [Name]`.
+- `App\Core\Security\RequestGuard`: CSRF and same-site check for every frontend write request; `/api/*`
+  admin-only by default (`api_public_routes`, `api_protection`, `csrf_except`, `csrf_failure`,
+  `trusted_proxies` in `config/app.config.php`).
+
+### Changed
+- `Request::get()/input()/all()` read `$_GET` / `$_POST` live.
+- `palm serve`: block-letter banner restored, aligned boxes, one readable line per request.
+- Pagination component and the debug error page use the theme colours and no shadows.
+- `config/.env` is no longer in the repository; use `config/.env.example`.
+
+### Fixed
+- Blueprint: column `->unique()` creates a unique key.
+- Db: affected rows are tracked for writes; a clear error when the database is off.
+- DatabaseQueue: a job is claimed atomically, so two workers never run the same job.
+- Cache: Redis and Memcached are used only when their server answers.
+- Query cache invalidation after writes.
+- PWA service worker no longer fails to install when a pre-cache file is missing.
+
+### Upgrading an existing site from 0.2.x
+- Copy `app/` and `index.php`. Forms keep working because the CSRF token is added automatically, but
+  plain HTML forms posted from another site, and webhooks, need an entry in `csrf_except`.
+- Public API routes (used by visitors who are not admins) must be listed in `api_public_routes`.
+- Add `DATABASE_ENABLED=true` to `config/.env` if your code expects a database (a missing key means on).
+
+## [0.2.3] and earlier
+See the [commit history](https://github.com/ShoaibShokat03/php-palm/commits/main).

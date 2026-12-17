@@ -6,111 +6,158 @@
 
 ## 📚 Table of Contents
 
-1. [Quick Start](#quick-start)
-2. [CLI Commands](#cli-commands)
-3. [Module System](#module-system)
-4. [Model Validation](#model-validation)
-5. [ActiveRecord ORM](#activerecord-orm)
-6. [Routing](#routing)
-7. [Frontend Features](#frontend-features)
-8. [Database & Migrations](#database--migrations)
-9. [Security](#security)
-10. [Performance](#performance)
-11. [Best Practices](#best-practices)
+1. [Quick Start](#-quick-start)
+2. [CLI Commands](#-cli-commands)
+3. [Module System](#-module-system)
+4. [Model Validation](#-model-validation)
+5. [ActiveRecord ORM](#️-activerecord-orm)
+6. [Routing](#-routing)
+7. [Frontend Features](#-frontend-features)
+8. [Database & Migrations](#-database--migrations)
+9. [Security](#-security)
+10. [Performance](#-performance)
+11. [Best Practices](#-best-practices)
+12. [Configuration](#-configuration)
 
 ---
 
 ## 🚀 Quick Start
 
 ### Installation
+
 ```bash
-# Install dependencies
-composer install
+# Create a new project (composer also runs the setup script and creates config/.env)
+composer create-project php-palm/project my-app
+cd my-app
 
-# Create environment configuration
-cp config/.env.example config/.env
-# Edit config/.env with your database credentials
-
-# Start development server
-palm serve
+# Start the development server
+php app/scripts/palm.php serve
 ```
 
-Your application is now running at `http://localhost:8000`!
+Your application is now running at `http://localhost:8000` (or the next free port), and the browser opens
+by itself. On Windows, `palm.bat` lets you type `palm serve`. The examples below write `palm` for short.
+
+Working from a git clone instead? Run `composer install`, then `php app/scripts/palm.php setup`.
+
+### What `setup` does
+
+`php app/scripts/palm.php setup` (also run by `composer create-project`) is safe to run again:
+
+1. Copies `config/.env.example` to `config/.env` if it does not exist
+2. Creates the `storage/` folders
+3. If `DATABASE_ENABLED=true`: creates the database, runs the migrations and seeds one admin user
+   (`admin@example.com`, role `admin`, no password)
+
+### Database on or off
+
+New projects start with `DATABASE_ENABLED=false`, so they run without a database server.
+While it is off:
+
+- `/users` reads sample users from `database/data/users.json`; creating, editing and deleting show a
+  "not saved" message
+- Code that opens a connection gets a clear error: *The database is turned off. Set DATABASE_ENABLED=true in config/.env to use it.*
+- `App::databaseEnabled()` tells your code which mode it is in
+
+To use MySQL / MariaDB, set `DATABASE_ENABLED=true` and the connection details in `config/.env`, then run `palm setup`.
+
+### Starter pages
+
+| Path | Shows |
+|------|-------|
+| `/` | Home page |
+| `/demo` | Gallery of every UI component, with the PHP code for each |
+| `/users` | CRUD example module (search, sort, paging, delete confirmation) |
+| `/about`, `/contact` | Content page and a validated form |
+| `/cache` | Cache tools, only in debug mode (404 when `APP_DEBUG=false`) |
 
 ---
 
 ## 🛠 CLI Commands
 
-Palm CLI (`palm`) provides powerful code generation and management tools.
+Run the CLI with `php app/scripts/palm.php <command>`, or `palm <command>` on Windows (`palm.bat`).
+`palm help` lists every command.
+
+### Setup
+
+| Command | Description |
+|---------|-------------|
+| `palm setup` | Create `config/.env`, storage folders and (if enabled) the database, tables and default data |
 
 ### Code Generation
 
 | Command | Description | Example |
 |---------|-------------|---------|
-| `palm make:module <Name>` | Full module (Controller/Service/Model) | `palm make:module Products` |
-| `palm make:model <Module> <Name>` | Model with validation | `palm make:model Products Product` |
-| `palm make:controller <Module> <Name>` | Controller only | `palm make:controller Products ProductController` |
-| `palm make:service <Module> <Name>` | Service only | `palm make:service Products ProductService` |
-| `palm make:middleware <Name>` | Middleware | `palm make:middleware AuthMiddleware` |
-| `palm make:frontend` | Scaffold frontend structure | `palm make:frontend` |
-| `palm make:view <name>` | Create view file | `palm make:view home.about` |
-| `palm make:component <Name>` | Create component | `palm make:component Button` |
-| `palm make:pwa [name]` | Generate PWA files | `palm make:pwa MyApp` |
+| `palm make module <Name> [route]` | Full module (Module/Controller/Service/Model) | `palm make module Products` |
+| `palm make model <Module> <Name> [table]` | Model with validation | `palm make model Products Product` |
+| `palm make controller <Module> <Name>` | Controller only | `palm make controller Products ProductController` |
+| `palm make service <Module> <Name>` | Service only | `palm make service Products ProductService` |
+| `palm make middleware <Name>` | Middleware | `palm make middleware AuthMiddleware` |
+| `palm make frontend` | `src/` routes, layout, pages and `palm.css`/`palm.js` | `palm make frontend` |
+| `palm make view <name>` | View file | `palm make view home.pricing` |
+| `palm make component <Name>` | Component class | `palm make component PriceTag` |
+| `palm make pwa` | PWA manifest and service worker | `palm make pwa` |
+| `palm make usetable all` | Modules from existing database tables | `palm make usetable all` |
+| `palm make security:policy [preset]` | Security policy config | `palm make security:policy` |
+
+`palm make frontend` never overwrites a file that already exists.
 
 ### Database & Migrations
 
 | Command | Description |
 |---------|-------------|
-| `palm make:migration <name>` | Create migration file |
+| `palm make:migration <name>` | Create a migration file |
 | `palm migrate` | Run all pending migrations |
-| `palm migrate:rollback` | Rollback last migration |
-| `palm migrate:reset` | Rollback all migrations |
+| `palm migrate:rollback` | Roll back the last batch |
+| `palm migrate:reset` | Roll back all migrations |
 | `palm migrate:refresh` | Reset and re-run all migrations |
 | `palm migrate:status` | Show migration status |
-| `palm make:seeder <name>` | Create seeder file |
-| `palm db:seed` | Run all seeders |
-| `palm make:usetable <table>` | Generate module from DB table |
+| `palm migrate:test` | Generate the SQL without running it (`database/migrations/sql/`) |
+| `palm make:seeder <Name>` | Create a seeder class |
+| `palm db:seed [Name]` | Run `DatabaseSeeder` (or the named seeder) |
 
 ### Server & Development
 
 | Command | Description |
 |---------|-------------|
-| `palm serve [--port=8000]` | Start dev server with hot reload |
-| `palm serve:worker` | Start background worker |
+| `palm serve [port]` | Dev server; opens the browser and prints one line per request |
+| `palm serve [port] --no-open` | Same, without opening the browser |
+| `palm serve [port] --reload` / `--no-reload` | Force hot reload on or off (default: `HOT_RELOAD_ENABLED` in `.env`) |
+| `palm serve:worker [port]` | Persistent worker server (high performance) |
+
+Request log lines look like `14:02:11  200  GET  /users  (12 ms)`.
 
 ### Cache Management
 
 | Command | Description |
 |---------|-------------|
-| `palm cache:clear` | Clear all application cache |
+| `palm cache:clear` | Clear all Palm cache files |
 | `palm route:list` | List all registered routes |
-| `palm route:clear` | Clear route cache |
-| `palm view:clear` | Clear view cache |
+| `palm route:clear` | Clear the route cache |
+| `palm view:clear` | Clear the compiled view cache |
 
 ### Logging
 
 | Command | Description |
 |---------|-------------|
-| `palm logs:view [--lines=50]` | View recent log entries |
-| `palm logs:tail` | Watch logs in real-time |
+| `palm logs:view [lines]` | Show recent log entries (default 100) |
+| `palm logs:tail` | Watch logs in real time |
 | `palm logs:clear` | Clear log files |
 
 ### Internationalization
 
 | Command | Description |
 |---------|-------------|
-| `palm i18n:extract` | Extract translation strings |
-| `palm i18n:generate <locale>` | Generate translation file |
+| `palm i18n:extract` | Extract translatable strings from views |
+| `palm i18n:generate [locale]` | Generate a translation file |
 | `palm i18n:check` | Check for missing translations |
 
 ### Security & Optimization
 
 | Command | Description |
 |---------|-------------|
-| `palm security:headers [preset]` | Configure security headers |
-| `palm make:security:policy` | Generate security policy |
-| `palm optimize` | Optimize application (cache routes, views) |
-| `palm sitemap:generate` | Generate sitemap.xml |
+| `palm security:headers [show\|test]` | Show or test the security headers |
+| `palm optimize [css\|js\|all]` | Minify CSS/JS assets |
+| `palm sitemap:generate` | Generate `sitemap.xml` and `robots.txt` |
 
 ---
 
@@ -507,90 +554,194 @@ Route::group(['prefix' => '/api/v1'], function() {
 });
 ```
 
+### Page Routes (frontend)
+
+Pages live in `src/routes/web.php` and render views from `src/views/`:
+
+```php
+use Frontend\Palm\Route;
+use Frontend\Palm\Page;
+
+// Static page: Route::view() returns a handler
+Route::get('/about', Route::view('home.about', ['title' => 'About']), 'about');
+
+// Page with logic: Route::render() inside a closure
+Route::get('/products/{slug}', function (string $slug) {
+    Page::title('Product')->description('Product details');
+    Route::render('home.product', ['slug' => $slug]);
+}, 'product');
+
+// Middleware for a group of pages
+Route::middleware(['AuthMiddleware'], function () {
+    Route::get('/account', Route::view('home.account'));
+});
+```
+
+Any URL with an `api` path segment (for example `/api/...` or `/shop/api`) goes to the API pipeline
+(`routes/api.php` and modules), so never use `api` as a segment in a page route.
+
 ---
 
 ## 🎨 Frontend Features
 
 ### Views
 
-View files use `.palm.php` extension in `src/views/`:
+View files use the `.palm.php` extension in `src/views/`. They are plain PHP: the data you pass is
+available as variables. Always escape output with `htmlspecialchars()`.
 
-**`src/views/products/list.palm.php`**
+**`src/views/home/product.palm.php`**
 ```php
-<div class="products">
-    <h1>Products</h1>
-    <?php foreach($products as $product): ?>
-        <div class="product-card">
-            <h3><?= htmlspecialchars($product['name']) ?></h3>
-            <p><?= htmlspecialchars($product['description']) ?></p>
-            <span class="price">$<?= number_format($product['price'], 2) ?></span>
-        </div>
-    <?php endforeach; ?>
-</div>
+<header class="page-header">
+    <div>
+        <h1><?= htmlspecialchars($product['name']) ?></h1>
+        <p class="lead"><?= htmlspecialchars($product['description']) ?></p>
+    </div>
+</header>
 ```
 
-**Rendering in Route:**
-```php
-// In frontend Route
-Route::view('/products', 'products.list', [
-    'products' => ProductModule::get('/products')
-]);
+Views render inside `src/layouts/main.php` (header, navigation, footer). Pass a third argument to
+`Route::render()` / `Route::view()` to use another layout from `src/layouts/`.
+
+### UI styles (`palm.css` and `palm.js`)
+
+The layout loads `src/assets/palm.css` and `src/assets/palm.js` (no build step, no CSS framework):
+
+- **Look:** flat surfaces with 1px borders and **no box shadows**; the Palm emerald and amber colours
+- **Contrast:** every text colour passes WCAG AA (4.5:1) in both themes; input borders 3:1
+- **Themes:** light and dark. The header button switches them; the choice is saved in `localStorage`
+  (`palm_theme`, the same key as `Frontend\Palm\DarkMode`) and the system setting is used until then
+- **Accessibility:** visible focus outlines, skip link, `aria-current` on the active nav link,
+  modals trap focus and close on Escape
+- **Mobile:** the navigation collapses into a menu below 760px
+
+Colours are CSS variables, so you can re-theme the whole app in one place:
+
+```css
+:root {
+    --primary: #047857;       /* buttons, active states (white text on it) */
+    --primary-hover: #065f46;
+    --primary-text: #047857;  /* green text and links on light backgrounds */
+    --bg: #f0fdf4;
+    --text: #064e3b;
+}
 ```
 
-### Components
+Use `--primary-text` for green text and `--primary` only for fills, so text keeps its contrast.
 
-Create reusable components:
+**Layout classes:** `.container`, `.page-header`, `.eyebrow`, `.lead`, `.section`, `.panel`, `.grid`,
+`.grid-2`, `.cluster`, `.stack`, `.feature`, `.steps`, `.table-wrap` + `.table`, `.empty-state`,
+`.breadcrumb`, `.form-group`, `.form-row`, `.form-actions`.
+**Buttons:** `.btn` with `.btn-primary`, `.btn-secondary`, `.btn-danger`, `.btn-warning`, `.btn-info`,
+`.btn-link`, `.btn-ghost`, `.btn-outline-*`, sizes `.btn-sm` / `.btn-lg`.
 
-```bash
-palm make:component Button
-```
+### UI Components
 
-**Usage:**
+Every component renders with the same styles. Open `/demo` in the starter to see each one with its code.
+
 ```php
-<?php 
 use Frontend\Palm\Render;
 
-Render::component('Button', ['text' => 'Click Me', 'type' => 'primary']); 
-?>
+Render::component('Button', ['text' => 'Save']);
+Render::component('Button', ['text' => 'Delete', 'type' => 'danger', 'size' => 'sm']);
+Render::component('Button', ['text' => 'Docs', 'type' => 'primary', 'outline' => true, 'href' => '/docs']);
+
+Render::component('Alert', ['type' => 'success', 'message' => 'Saved.']);
+Render::component('Alert', ['type' => 'error', 'message' => 'Failed.', 'dismissible' => true]);
+
+Render::component('Badge', ['text' => 'Active', 'type' => 'success']);
+Render::component('Spinner', ['size' => 'sm', 'text' => 'Loading...']);
+
+Render::component('Card', ['title' => 'Report', 'subtitle' => 'Updated today'], [
+    'default' => '<p>Body HTML</p>',
+    'footer'  => '<a href="/report" class="btn btn-secondary btn-sm">Open</a>',
+]);
+
+Render::component('Pagination', ['meta' => $result['meta']]);
 ```
+
+| Component | Props | Slots |
+|-----------|-------|-------|
+| `Button` | `text`, `type`, `size` (`sm`/`lg`), `outline`, `href`, `disabled` | |
+| `Alert` | `type` (`success`, `error`, `warning`, `info`...), `message`, `dismissible` | `default` |
+| `Badge` | `text`, `type`, `pill` | |
+| `Card` | `title`, `subtitle` | `default`, `header`, `footer` |
+| `Modal` | `id`, `title`, `size` (`sm`/`lg`/`xl`/`fullscreen`), `centered`, `scrollable`, `static` | `body`, `footer` |
+| `Spinner` | `size`, `type` (`border`/`grow`), `text` | |
+| `Pagination` | `meta` (`total`, `page`, `per_page`, `last_page`, `from`, `to`), `options` | |
+
+Create your own with `palm make component <Name>`.
+
+### Modals
+
+Open a modal from any button; `palm.js` handles the rest (Escape, close buttons, click outside, focus):
+
+```php
+<button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#confirm">Delete</button>
+
+<?php Render::component('Modal', ['id' => 'confirm', 'title' => 'Delete project?', 'centered' => true], [
+    'body'   => '<p>You cannot undo this.</p>',
+    'footer' => '<button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>',
+]); ?>
+```
+
+One modal can serve many rows: give the trigger `data-modal-action="/users/5/delete"` and
+`data-modal-text="Ayesha"`, and the modal's `<form>` action and any `[data-modal-text]` element are filled
+in when it opens (see `src/views/home/users.palm.php`). From JavaScript: `PalmUI.openModal('confirm')`,
+`PalmUI.closeModal('confirm')`, `PalmUI.setTheme('dark')`.
+
+### Forms, flash messages and breadcrumbs
+
+```php
+use Frontend\Palm\FormBuilder;
+use Frontend\Palm\FlashMessage;
+use Frontend\Palm\Breadcrumb;
+
+$form = new FormBuilder('/signup');
+echo $form->open();                                   // includes the CSRF field
+echo $form->group('name', 'Full name');               // label + input + error message
+echo $form->group('email', 'Email address', 'email');
+echo $form->submit('Create account', ['class' => 'btn btn-primary']);
+echo $form->close();
+
+FlashMessage::success('Saved.');                      // shown on the next page
+echo FlashMessage::render('success');
+
+Breadcrumb::set([
+    ['label' => 'Home', 'url' => '/'],
+    ['label' => 'Projects', 'url' => '/projects'],
+    ['label' => 'PHP Palm', 'url' => null],
+]);
+echo Breadcrumb::render();
+```
+
+Fields with errors (from `$_SESSION['_validation_errors']`) get a red border and their message below.
 
 ### SEO & Meta Tags
 
 ```php
-use Frontend\Palm\PageMeta;
+use Frontend\Palm\Page;
 
-// Set page meta
-PageMeta::setTitle('Product List');
-PageMeta::setDescription('Browse our amazing products');
-PageMeta::setKeywords(['products', 'shop', 'ecommerce']);
-
-// Open Graph
-PageMeta::setOgImage('/images/products.jpg');
-PageMeta::setOgType('website');
+Page::title('Product List')
+    ->description('Browse our amazing products')
+    ->keywords(['products', 'shop'])
+    ->ogImage('/images/products.jpg')
+    ->canonical('https://example.com/products')
+    ->robots('index, follow');
 ```
+
+See [SEO_META_TAGS.md](SEO_META_TAGS.md) for more.
 
 ### PWA Support
 
-Generate PWA files:
-
-```bash
-palm make:pwa "My App" "MyApp"
-```
-
-This creates:
-- `manifest.json`
-- Service worker
-- Offline page support
+PWA support is on by default (`'pwa_enabled' => false` in `config/app.config.php` turns it off).
+`public/manifest.json` and `public/sw.js` are generated for you; `palm make pwa` regenerates them.
+The service worker uses network-first caching and pre-caches `/`; a missing pre-cache file no longer
+stops it from installing.
 
 ### Hot Reload
 
-Development server includes WebSocket-based hot reload:
-
-```bash
-palm serve
-```
-
-Files are watched automatically. Changes trigger instant browser refresh.
+Set `HOT_RELOAD_ENABLED=true` in `config/.env`, or run `palm serve --reload`. Saving a file refreshes
+the browser.
 
 ---
 
@@ -642,21 +793,37 @@ palm make:seeder ProductSeeder
 
 **`database/seeders/ProductSeeder.php`**
 ```php
-return function($db) {
-    $products = [
-        ['name' => 'Product 1', 'price' => 29.99],
-        ['name' => 'Product 2', 'price' => 49.99],
-    ];
-    
-    foreach ($products as $product) {
-        $db->insert('products', $product);
+<?php
+
+use App\Database\Seeder;
+
+class ProductSeeder extends Seeder
+{
+    public function run(): void
+    {
+        $this->db()->prepare(
+            'INSERT INTO products (name, price) VALUES (?, ?)',
+            ['Product 1', 29.99]
+        );
     }
-};
+}
 ```
 
 **Run seeders:**
 ```bash
-palm db:seed
+palm db:seed                 # runs database/seeders/DatabaseSeeder.php
+palm db:seed ProductSeeder   # runs one seeder
+```
+
+Inside `DatabaseSeeder::run()` you can call others with `$this->call(ProductSeeder::class)`.
+The starter's `DatabaseSeeder` adds one admin user, only when the `users` table is empty.
+
+### Unique columns
+
+`->unique()` on a column now creates a real `UNIQUE KEY` in `CREATE TABLE`:
+
+```php
+$table->string('email')->unique();
 ```
 
 ---
@@ -665,33 +832,61 @@ palm db:seed
 
 ### Built-in Security Features
 
-- **CSRF Protection**: Automatic token injection
-- **XSS Protection**: Output escaping helpers
-- **SQL Injection Protection**: Prepared statements in ORM
+- **CSRF Protection**: every frontend POST/PUT/PATCH/DELETE needs a valid token and must come from your own site
+- **Protected API**: `/api/*` is admin-only by default
+- **XSS Protection**: output escaping helpers
+- **SQL Injection Protection**: prepared statements in the ORM and `Db::prepare()`
 - **Security Headers**: CSP, X-Frame-Options, etc.
-- **Rate Limiting**: Configurable per route
-- **Input Validation**: Attribute-based validation
-
-### Security Headers
-
-Configure security headers:
-
-```bash
-palm security:headers strict
-```
-
-Presets: `default`, `strict`, `development`
+- **Rate Limiting**: configurable per route
+- **Input Validation**: attribute-based validation
 
 ### CSRF Protection
 
-Automatically injected in forms:
+`App\Core\Security\RequestGuard` checks every frontend write request before your route runs.
+You do not need to add anything: the token and a small script are added to every page, and the script
+attaches the token to your forms, `fetch()` and `XMLHttpRequest` calls. `FormBuilder::open()` also adds
+the hidden field, and you can add it by hand:
 
 ```php
-<form method="POST">
+<form method="POST" action="/contact">
     <?= csrf_field() ?>
     <!-- form fields -->
 </form>
 ```
+
+A request without a valid token gets a friendly "Please try again" page (403), or JSON for AJAX calls.
+In tests, send the `csrf_token` field.
+
+### API Protection
+
+`/api/*` routes are for admins (`users.role = 'admin'`) unless you make them public. `GET /api` and
+`GET /api/health` are always public. Internal calls (`UserModule::get('/users')`) are not affected.
+
+### Security settings (`config/app.config.php`)
+
+All keys are optional; the defaults are the safe choice.
+
+```php
+'csrf_protection'   => true,                 // false switches the form check off
+'csrf_except'       => ['/webhook/*'],       // paths other servers post to
+'csrf_failure'      => 'page',               // 'redirect' = back to the form with an error flash
+'api_protection'    => true,                 // false makes the whole API public
+'api_public_routes' => [                     // API routes anyone may call
+    'GET' => ['/api/products', '/api/products/{id}'],
+    'POST' => ['/api/contact'],
+],
+'trusted_proxies'   => ['10.0.0.0/8'],       // only these may set X-Forwarded-For
+```
+
+### Security Headers
+
+```bash
+palm security:headers show   # list the headers the app sends
+palm security:headers test   # check them
+```
+
+Content Security Policy is configured in `config/app_access.php` (`enable_csp`, `csp_allowed_scripts`,
+`csp_allowed_styles`, `csp_allowed_fonts`), next to the global IP block and allow lists.
 
 ---
 
@@ -699,16 +894,16 @@ Automatically injected in forms:
 
 ### Caching
 
-```php
-// Route caching
-palm route:cache
-
-// View caching  
-palm view:cache
-
-// Clear all cache
-palm cache:clear
+```bash
+palm cache:clear     # clear all Palm cache files
+palm route:clear     # clear the route cache
+palm view:clear      # clear compiled views
 ```
+
+In code, `Cache::getInstance()` works with the file, APCu, Redis and Memcached stores; Redis and
+Memcached are only used when their server answers, otherwise the file store is used.
+Optional `'db_query_cache' => <seconds>` in `config/app.config.php` caches `Db::query()` SELECTs; writes
+through `Db` and models clear the cached tables.
 
 ### Response Optimization
 
@@ -748,7 +943,7 @@ Use `Module::get()` for internal API calls to avoid HTTP overhead.
 
 ### 5. Cache Aggressively
 
-Use route and view caching in production:
+Clear stale caches after a deploy (`palm cache:clear`) and minify your own CSS/JS with:
 
 ```bash
 palm optimize
@@ -767,18 +962,30 @@ palm optimize
 
 ### Environment Variables
 
-Edit `config/.env`:
+`config/.env` holds your settings and is not committed (`config/.env.example` is the template):
 
 ```env
-DATABASE_SERVER_NAME=localhost
-DATABASE_USERNAME=root
-DATABASE_PASSWORD=secret
-DATABASE_NAME=myapp
+APP_ENV=local            # local | production
+APP_DEBUG=true           # show error details and the /cache page
 
-APP_NAME=My Application
-APP_URL=http://localhost:8000
-DEBUG_MODE=true
+DATABASE_ENABLED=false   # true to use the database below
+DATABASE_DRIVER=mysql
+DATABASE_SERVER_NAME=localhost
+DATABASE_PORT=3306
+DATABASE_USERNAME=root
+DATABASE_PASSWORD=
+DATABASE_NAME=palm
+
+HOT_RELOAD_ENABLED=false # optional: refresh the browser when files change
+PALM_FILEMANAGER_ROOT=storage/files
 ```
+
+Error details are shown only in debug mode: `APP_DEBUG=true`, or, when `APP_DEBUG` is not set, `APP_ENV` `local`/`dev`. Errors are always logged.
+
+### Request data
+
+`Request::get()`, `input()` and `all()` (and `App::request()->get()`) read `$_GET` / `$_POST` live, so
+values you set before calling a service are seen. Unset them afterwards.
 
 ### CORS Configuration
 
@@ -788,10 +995,11 @@ Edit `config/cors.php` to configure allowed origins, methods, and headers.
 
 ## 📚 Additional Resources
 
-- **ActiveRecord ORM**: See `ACTIVERECORD_USAGE.md`
-- **Internal Routes**: See `MODULE_INTERNAL_ROUTES.md`
-- **SEO Features**: See `SEO_META_TAGS.md`
-- **Google Auth**: See `My_Docs/GOOGLE_AUTH_USAGE.md`
+- **ActiveRecord ORM**: [ACTIVERECORD_USAGE.md](ACTIVERECORD_USAGE.md)
+- **Middleware**: [MIDDLEWARE_USAGE.md](MIDDLEWARE_USAGE.md) and [middlewares/README.md](middlewares/README.md)
+- **Security classes**: [app/Core/Security/README.md](app/Core/Security/README.md)
+- **SEO Features**: [SEO_META_TAGS.md](SEO_META_TAGS.md)
+- **Changes per version**: [CHANGELOG.md](CHANGELOG.md)
 
 ---
 
