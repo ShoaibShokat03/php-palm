@@ -1233,7 +1233,7 @@ class Route
                 $attributes = $attrs ? ' ' . implode(' ', $attrs) : '';
             }
             $content = $script['content'] ?? '';
-            echo '<script' . $attributes . '>' . $content . '</script>' . PHP_EOL;
+            echo '<script data-palm-page-script' . $attributes . '>' . $content . '</script>' . PHP_EOL;
         }
 
         // SPA functionality removed - only hydration needed for component reactivity

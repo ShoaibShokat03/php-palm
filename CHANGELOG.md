@@ -4,6 +4,17 @@ All notable changes to PHP Palm. Versions follow the tags on
 [GitHub](https://github.com/ShoaibShokat03/php-palm/tags) and
 [Packagist](https://packagist.org/packages/php-palm/project).
 
+## [0.4.0] - 2026-12-18
+
+### Added
+- Page router (`app/Palm/PageRouter.php`, `app/Palm/assets/router.js`): links and GET forms swap `<main>`
+  without a reload; prefetch on hover, press, focus and idle; cached pages show at once and are refreshed in
+  the background, updating only what changed. Added to every page automatically and served at
+  `/_palm/router.js`. Opt-in with `'page_router' => true` (on in the starter); options `page_router_exclude`,
+  `page_router_revalidate`, `page_router_prefetch`.
+- View scripts re-added by the core carry `data-palm-page-script`, so the router runs them per page.
+- `palm.js` closes the mobile menu and open modals when the router changes the page.
+
 ## [0.3.1] - 2026-12-18
 
 ### Documentation

@@ -457,6 +457,10 @@ SCRIPT;
         require_once __DIR__ . '/PwaSupport.php';
         $html = PwaSupport::inject($html);
 
+        // Fast page navigation (opt-in: 'page_router' => true in app.config.php)
+        require_once __DIR__ . '/PageRouter.php';
+        $html = PageRouter::inject($html);
+
         // CSRF token and script, unless the layout already has them
         return \App\Core\Security\RequestGuard::injectHead($html);
     }

@@ -913,6 +913,51 @@ Automatic:
 - HTML minification
 - Asset minification
 
+### Fast page navigation (page router)
+
+With `'page_router' => true` in `config/app.config.php` (on in new projects), links open pages
+without a full reload. The framework adds the script to every page for you: there is nothing to
+include in your layout.
+
+What it does:
+- **Instant clicks.** A click swaps only `<main>`. Header, footer, scripts and styles stay loaded.
+- **Prefetch.** Pages are fetched when the visitor hovers, presses or focuses a link, and the menu
+  pages when the browser is idle (skipped on data-saver and 2G).
+- **Cache, then fresh.** A page seen before shows from memory at once. The router then fetches a
+  fresh copy in the background and updates only what changed, in place. Coming back to the tab after
+  a minute refreshes the page the same way. Fields the visitor is typing in are never overwritten.
+- **SEO stays the same.** Every URL is still a full PHP page. Title, meta tags, canonical, Open Graph
+  and JSON-LD are taken from the fetched page; the active menu link follows too.
+- **Safe fallback.** Error pages, redirects to other sites, pages with other stylesheets, and any
+  network error load normally.
+- **Back and Forward** restore the scroll position. Focus moves to the new content for screen readers.
+- **Forms:** GET forms (search, filters) navigate like links. POST forms submit normally, with CSRF.
+
+Settings (all optional):
+
+```php
+'page_router'            => true,                       // off when missing
+'page_router_exclude'    => ['/admin', '/checkout/*'],  // always load these in full
+'page_router_revalidate' => true,                       // background refresh
+'page_router_prefetch'   => true,                       // hover / press / focus prefetch
+```
+
+In your HTML:
+
+| Attribute / API | Effect |
+|---|---|
+| `data-no-router` on a link, form or container | Load normally |
+| `target="_blank"`, `download`, `rel="external"` | Load normally |
+| `data-router-permanent` | Element is never touched by updates (a video, a map) |
+| `data-router-sync` + `id` outside `<main>` | Region is updated on every page change (a cart count) |
+| `PalmRouter.onLoad(fn)` | Run `fn` now and after every page change (start widgets here) |
+| `palm:navigate`, `palm:load`, `palm:update` events | Before a change, after it, after a background refresh changed the page |
+| `PalmRouter.go(url)`, `PalmRouter.prefetch(url)`, `PalmRouter.clear()` | Navigate, prefetch, empty the cache |
+
+Scripts inside `<main>` run again when their page is shown. Code that sets up widgets on page load
+should use `PalmRouter.onLoad(...)` (or listen for `palm:load`), because `DOMContentLoaded` fires only once.
+The script is served by the core at `/_palm/router.js` (gzip, cached for a year, versioned URL).
+
 ### Progressive Resource Loading
 
 Automatically optimizes:

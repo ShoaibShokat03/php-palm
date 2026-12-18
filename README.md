@@ -144,6 +144,7 @@ The Controller, Routes, and everything else was generated for you by `palm make 
 - **View Caching** - Pre-compiled templates
 - **Gzip/Brotli** - Automatic compression
 - **Progressive Loading** - Early `<head>` flush and smart asset loading
+- **Page Router** - Instant page changes with prefetch and background refresh, added automatically
 - **Internal Calls** - HMVC pattern (no HTTP overhead)
 
 ---

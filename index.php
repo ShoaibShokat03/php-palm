@@ -134,6 +134,12 @@ if (strpos($requestPath, '/app/') === 0 || preg_match('#(/|^)app/#', $requestPat
 
 // -------- PUBLIC FILE SERVING (Early Exit) --------
 if (in_array($_SERVER['REQUEST_METHOD'], ['GET', 'HEAD'], true)) {
+    // Page router script, served from the core (app/Palm/assets/router.js)
+    require_once __DIR__ . '/app/Palm/PageRouter.php';
+    if (\Frontend\Palm\PageRouter::serve($requestPath)) {
+        palm_exit();
+    }
+
     if ($publicFileServer->isPublicFileRequest($requestUri)) {
         $publicFileServer->serveFile($requestUri);
         palm_exit();

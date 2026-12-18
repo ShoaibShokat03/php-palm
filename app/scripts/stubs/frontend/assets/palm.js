@@ -162,5 +162,15 @@
         if (nav && window.innerWidth > 760) nav.classList.remove('is-open');
     });
 
+    // The page router swapped the page: close the mobile menu and any open modal
+    document.addEventListener('palm:navigate', function () {
+        var nav = document.getElementById('site-nav');
+        if (nav) nav.classList.remove('is-open');
+        document.querySelectorAll('[data-nav-toggle]').forEach(function (b) { b.setAttribute('aria-expanded', 'false'); });
+        openStack.slice().reverse().forEach(function (e) { closeModal(e.modal); });
+        openStack = [];
+        document.body.classList.remove('modal-open');
+    });
+
     window.PalmUI = { openModal: openModal, closeModal: closeModal, setTheme: setTheme, theme: currentTheme };
 })();
