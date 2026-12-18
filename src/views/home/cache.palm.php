@@ -10,7 +10,6 @@ $labels = ['palm' => 'View cache', 'components' => 'Component cache', 'total' =>
 
 <header class="page-header">
     <div>
-        <span class="eyebrow">Developer tools</span>
         <h1>Cache</h1>
         <p class="lead">Compiled views and components. Only shown while <code>APP_DEBUG</code> is on or <code>APP_ENV</code> is local.</p>
     </div>

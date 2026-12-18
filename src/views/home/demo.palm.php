@@ -28,7 +28,6 @@ $example = static function (string $code): string {
 
 <header class="page-header">
     <div>
-        <span class="eyebrow">UI components</span>
         <h1>Components</h1>
         <p class="lead">Every element below is rendered by PHP Palm's own builders: <code>Render::component()</code>, <code>FormBuilder</code>, <code>FlashMessage</code> and <code>Breadcrumb</code>. They all share the styles in <code>src/assets/palm.css</code>.</p>
     </div>

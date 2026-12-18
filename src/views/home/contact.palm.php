@@ -10,7 +10,6 @@ $flashType = $flashType ?? 'success';
 
 <header class="page-header">
     <div>
-        <span class="eyebrow">Contact</span>
         <h1>Get in touch</h1>
         <p class="lead">Questions, feature ideas or bug reports? Send a note and we will reply soon.</p>
     </div>

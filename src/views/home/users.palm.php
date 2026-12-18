@@ -23,7 +23,6 @@ $sortLink = static function (string $column, string $label) use ($sort, $order):
 
 <header class="page-header">
     <div>
-        <span class="eyebrow">CRUD example</span>
         <h1>Users</h1>
         <p class="lead">Search, sort, page, create, edit and delete: a complete module in <code>modules/Users</code>.</p>
     </div>
@@ -79,7 +78,7 @@ $sortLink = static function (string $column, string $label) use ($sort, $order):
             <p>Try another search or clear the filters.</p>
         </div>
     <?php else: ?>
-        <table class="table">
+        <table class="table table-list">
             <thead>
                 <tr>
                     <th class="col-narrow" scope="col">#</th>
@@ -97,16 +96,16 @@ $sortLink = static function (string $column, string $label) use ($sort, $order):
                     $name = (string)($user['name'] ?? 'Unknown');
                     ?>
                     <tr>
-                        <td class="text-muted"><?= $row ?></td>
-                        <td>
+                        <td class="text-muted cell-num"><?= $row ?></td>
+                        <td class="cell-main">
                             <div class="identity">
                                 <span class="avatar" aria-hidden="true"><?= htmlspecialchars(mb_strtoupper(mb_substr($name, 0, 1))) ?></span>
                                 <span class="identity-name"><?= htmlspecialchars($name) ?></span>
                             </div>
                         </td>
-                        <td class="text-muted"><?= htmlspecialchars((string)($user['email'] ?? '-')) ?></td>
-                        <td><span class="status-badge status-<?= htmlspecialchars($role) ?>"><?= htmlspecialchars(ucfirst($role)) ?></span></td>
-                        <td class="text-end">
+                        <td class="text-muted cell-sub"><?= htmlspecialchars((string)($user['email'] ?? '-')) ?></td>
+                        <td class="cell-tag"><span class="status-badge status-<?= htmlspecialchars($role) ?>"><?= htmlspecialchars(ucfirst($role)) ?></span></td>
+                        <td class="text-end cell-actions">
                             <div class="cluster" style="gap:.25rem;flex-wrap:nowrap;justify-content:flex-end">
                                 <a href="<?= App::route('/users/' . $user['id'] . '/edit') ?>" class="btn btn-ghost btn-icon btn-sm" title="Edit" aria-label="Edit <?= htmlspecialchars($name) ?>">
                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>

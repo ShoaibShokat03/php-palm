@@ -272,6 +272,18 @@ function scaffoldFrontend(string $baseDir): void
         }
     }
 
+    // Palm icons (favicon, app icons) used by the layout
+    $iconStubs = glob(__DIR__ . '/stubs/frontend/assets/icons/*') ?: [];
+    if ($iconStubs) {
+        recursiveCreate($assetsDir . '/icons');
+        foreach ($iconStubs as $icon) {
+            $target = $assetsDir . '/icons/' . basename($icon);
+            if (!file_exists($target) && copy($icon, $target)) {
+                echo "Created: {$target}\n";
+            }
+        }
+    }
+
     // Create .gitignore entries for hot reload files (if .gitignore exists)
     $gitignorePath = $baseDir . '/.gitignore';
     if (file_exists($gitignorePath)) {

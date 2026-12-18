@@ -32,10 +32,11 @@ composer create-project php-palm/project my-app
 cd my-app
 
 # 2. Start the development server (opens your browser)
-php app/scripts/palm.php serve
+palm serve
 ```
 
-On Windows you can type `palm serve` instead: `palm.bat` in the project root runs the same CLI.
+`palm` works as is in Windows CMD (`palm.bat`). In PowerShell type `.\palm serve`; on macOS and Linux
+`php palm serve` (or `./palm serve`). All of them run `app/scripts/palm.php`.
 Your app is live at `http://localhost:8000` (the next free port is used if 8000 is busy).
 
 **The starter pages:**
@@ -211,7 +212,8 @@ my-app/
 ├── routes/api.php        # API routes
 ├── public/               # Public files served at the site root
 ├── index.php             # Front controller
-└── palm.bat              # Windows CLI launcher
+├── palm                  # CLI launcher: php palm <command>
+└── palm.bat              # Windows CLI launcher: palm <command>
 ```
 
 ---

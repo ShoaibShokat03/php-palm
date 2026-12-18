@@ -1,0 +1,6 @@
+#!/usr/bin/env php
+<?php
+
+// Palm CLI: `php palm <command>` on any system, `./palm <command>` on macOS/Linux,
+// `palm <command>` in Windows CMD (palm.bat). Same as php app/scripts/palm.php.
+require __DIR__ . '/app/scripts/palm.php';

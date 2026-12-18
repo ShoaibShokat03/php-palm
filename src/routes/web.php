@@ -75,7 +75,7 @@ Route::post('/cache-clear', function () use ($cacheToolsAllowed) {
 // Home page
 Route::get('/', Route::view('home.index', [
     'title' => 'PHP Palm',
-    'message' => 'Routing, views, components and security in plain PHP. Edit a file, refresh, done.',
+    'message' => 'Routes, views, a CLI and security that is on from the start. No build step, and no database needed to begin.',
 ]), 'home');
 
 // About page

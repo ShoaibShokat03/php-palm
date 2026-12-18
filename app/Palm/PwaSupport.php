@@ -80,7 +80,12 @@ class PwaSupport
             'type' => str_ends_with($favicon, '.ico') ? 'image/x-icon' : 'image/png'
         ];
 
-        if ($logo) {
+        // Icons listed in config/app.config.php ('pwa_icons') replace the defaults
+        $configIcons = App::config('pwa_icons', []);
+
+        if (!$logo && is_array($configIcons) && $configIcons !== []) {
+            $icons = array_values($configIcons);
+        } elseif ($logo) {
             $icons[] = [
                 'src' => $logo,
                 'sizes' => '192x192',
@@ -112,8 +117,8 @@ class PwaSupport
         self::$resolvedConfig = [
             'name' => $fullName,
             'short_name' => $shortName,
-            'theme_color' => $settings['theme_color'] ?? '#000000',
-            'background_color' => '#ffffff',
+            'theme_color' => $settings['theme_color'] ?? App::config('pwa_theme_color', '#000000'),
+            'background_color' => App::config('pwa_background_color', '#ffffff'),
             'display' => 'standalone',
             'start_url' => '/',
             'icons' => $icons
@@ -151,6 +156,13 @@ class PwaSupport
 
         // 1. Inject Meta Tags in <head>
         $metaTags = PwaGenerator::generateMetaTags(self::$resolvedConfig);
+
+        // Tags the layout already has win (its theme colours and touch icon)
+        foreach (['theme-color' => '/^.*<meta name="theme-color"[^>]*>\R?/mi', 'apple-touch-icon' => '/^.*<link rel="apple-touch-icon"[^>]*>\R?/mi'] as $name => $pattern) {
+            if (preg_match('/(name|rel)=["\x27]' . preg_quote($name, '/') . '["\x27]/i', $html)) {
+                $metaTags = (string)preg_replace($pattern, '', $metaTags);
+            }
+        }
         if (preg_match('/<head[^>]*>/i', $html)) {
             $html = preg_replace('/(<head[^>]*>)/i', '$1' . "\n    " . trim($metaTags), $html, 1);
         }

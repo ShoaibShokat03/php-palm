@@ -31,11 +31,20 @@ composer create-project php-palm/project my-app
 cd my-app
 
 # Start the development server
-php app/scripts/palm.php serve
+palm serve
 ```
 
 Your application is now running at `http://localhost:8000` (or the next free port), and the browser opens
-by itself. On Windows, `palm.bat` lets you type `palm serve`. The examples below write `palm` for short.
+by itself. How to type `palm`:
+
+| Where | Command |
+|---|---|
+| Windows CMD | `palm serve` (runs `palm.bat`) |
+| Windows PowerShell | `.\palm serve` |
+| macOS / Linux | `php palm serve` or `./palm serve` |
+| Anywhere | `php app/scripts/palm.php serve` |
+
+The examples below write `palm` for short.
 
 Working from a git clone instead? Run `composer install`, then `php app/scripts/palm.php setup`.
 
@@ -612,7 +621,12 @@ The layout loads `src/assets/palm.css` and `src/assets/palm.js` (no build step, 
   (`palm_theme`, the same key as `Frontend\Palm\DarkMode`) and the system setting is used until then
 - **Accessibility:** visible focus outlines, skip link, `aria-current` on the active nav link,
   modals trap focus and close on Escape
-- **Mobile:** the navigation collapses into a menu below 760px
+- **Mobile (below 760px):** it looks and works like an app. The menu becomes a bottom tab bar with icons
+  (safe-area aware), buttons and fields are 44px tall, tables with `.table-list` turn into list rows, and the
+  `/demo` section links become a sticky strip of chips
+- **Copy and tabs:** `data-copy="text"` on a button copies the text (it shows "Copied"); a `[data-tabs]`
+  wrapper with `role="tab"` buttons and `role="tabpanel"` panels gives keyboard-friendly tabs
+- **Icons:** `src/assets/icons/` holds the Palm favicon (`.svg`, `.ico`) and app icons (192, 512, Apple 180)
 
 Colours are CSS variables, so you can re-theme the whole app in one place:
 
@@ -621,15 +635,17 @@ Colours are CSS variables, so you can re-theme the whole app in one place:
     --primary: #047857;       /* buttons, active states (white text on it) */
     --primary-hover: #065f46;
     --primary-text: #047857;  /* green text and links on light backgrounds */
-    --bg: #f0fdf4;
+    --bg: #f6faf7;
     --text: #064e3b;
 }
 ```
 
 Use `--primary-text` for green text and `--primary` only for fills, so text keeps its contrast.
 
-**Layout classes:** `.container`, `.page-header`, `.eyebrow`, `.lead`, `.section`, `.panel`, `.grid`,
-`.grid-2`, `.cluster`, `.stack`, `.feature`, `.steps`, `.table-wrap` + `.table`, `.empty-state`,
+**Layout classes:** `.container`, `.page-header`, `.lead`, `.section`, `.panel`, `.grid`,
+`.grid-2`, `.cluster`, `.stack`, `.feature`, `.feature-list`, `.file-list`, `.steps`, `.table-wrap` + `.table`
+(add `.table-list` and the cell classes `.cell-main`, `.cell-sub`, `.cell-tag`, `.cell-actions`, `.cell-num`
+for phone list rows), `.install` + `.cmd-list` (copyable commands), `.empty-state`,
 `.breadcrumb`, `.form-group`, `.form-row`, `.form-actions`.
 **Buttons:** `.btn` with `.btn-primary`, `.btn-secondary`, `.btn-danger`, `.btn-warning`, `.btn-info`,
 `.btn-link`, `.btn-ghost`, `.btn-outline-*`, sizes `.btn-sm` / `.btn-lg`.
@@ -737,6 +753,20 @@ PWA support is on by default (`'pwa_enabled' => false` in `config/app.config.php
 `public/manifest.json` and `public/sw.js` are generated for you; `palm make pwa` regenerates them.
 The service worker uses network-first caching and pre-caches `/`; a missing pre-cache file no longer
 stops it from installing.
+
+Optional settings for the installed app:
+
+```php
+'pwa_theme_color'      => '#047857',   // manifest theme colour (default #000000)
+'pwa_background_color' => '#f6faf7',   // splash screen (default #ffffff)
+'pwa_icons' => [                         // replaces the default /favicon.ico, /icon-192.png, /icon-512.png
+    ['src' => '/src/assets/icons/icon-192.png', 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any maskable'],
+    ['src' => '/src/assets/icons/icon-512.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any maskable'],
+],
+```
+
+If the layout already has `theme-color` or `apple-touch-icon` tags, the PWA code does not add its own.
+The page `og:site_name` comes from `'name'`, and a plain `theme-color` tag is added only when `'theme_color'` is set.
 
 ### Hot Reload
 

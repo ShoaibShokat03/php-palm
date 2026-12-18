@@ -741,8 +741,9 @@ class Route
         Page::init([
             'title' => $data['title'] ?? self::humanizeSlug($slug),
             'description' => $data['meta']['description'] ?? 'Modern PHP Framework',
-            'ogSiteName' => 'PHP Palm',
-            'themeColor' => '#10b981'
+            'ogSiteName' => (string)\App\Core\App::config('name', 'PHP Palm'),
+            // Optional; layouts usually set their own theme-color tags
+            'themeColor' => \App\Core\App::config('theme_color') ?: null,
         ]);
 
         // Render view content

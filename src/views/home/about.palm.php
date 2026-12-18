@@ -16,7 +16,6 @@ $features = [
 
 <header class="page-header">
     <div>
-        <span class="eyebrow">About</span>
         <h1>A PHP framework that stays out of your way</h1>
         <p class="lead">PHP Palm lets you build complete web apps with familiar PHP views. Pages are server-rendered with clean routing, so there is nothing to compile.</p>
     </div>

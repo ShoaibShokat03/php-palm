@@ -5,6 +5,8 @@
  * - dismissible alerts         [data-bs-dismiss="alert"]  (Alert component, FlashMessage)
  * - modals                     [data-bs-toggle="modal"][data-bs-target] / [data-bs-dismiss="modal"]
  *   Also available from code: PalmUI.openModal('id'), PalmUI.closeModal('id').
+ * - copy to clipboard          [data-copy="text"]  (the button says "Copied" for a moment)
+ * - tabs                       [data-tabs] with role="tab" buttons and role="tabpanel" panels
  */
 (function () {
     'use strict';
@@ -81,6 +83,50 @@
         return modal.getAttribute('data-bs-backdrop') === 'static' || !!modal.querySelector('.modal-dialog-static');
     }
 
+    /* ------------------------------------------------------------ copy */
+    function copyText(text) {
+        if (navigator.clipboard && window.isSecureContext) {
+            return navigator.clipboard.writeText(text);
+        }
+        // http:// on a LAN address has no clipboard API: use a hidden textarea
+        return new Promise(function (resolve, reject) {
+            var area = document.createElement('textarea');
+            area.value = text;
+            area.setAttribute('readonly', '');
+            area.style.position = 'fixed';
+            area.style.opacity = '0';
+            document.body.appendChild(area);
+            area.select();
+            try { document.execCommand('copy') ? resolve() : reject(); } catch (e) { reject(e); }
+            area.remove();
+        });
+    }
+
+    function flash(btn, label) {
+        if (!btn.dataset.label) btn.dataset.label = btn.textContent;
+        btn.textContent = label;
+        btn.classList.add('is-done');
+        clearTimeout(btn._palmTimer);
+        btn._palmTimer = setTimeout(function () {
+            btn.textContent = btn.dataset.label;
+            btn.classList.remove('is-done');
+        }, 1600);
+    }
+
+    /* ------------------------------------------------------------ tabs */
+    function selectTab(tab, focus) {
+        var group = tab.closest('[data-tabs]');
+        if (!group) return;
+        group.querySelectorAll('[role="tab"]').forEach(function (t) {
+            var on = t === tab;
+            t.setAttribute('aria-selected', on ? 'true' : 'false');
+            if (on) t.removeAttribute('tabindex'); else t.setAttribute('tabindex', '-1');
+            var panel = document.getElementById(t.getAttribute('aria-controls'));
+            if (panel) panel.hidden = !on;
+        });
+        if (focus) tab.focus();
+    }
+
     /* ---------------------------------------------------------- events */
     document.addEventListener('click', function (event) {
         var target = event.target;
@@ -88,6 +134,21 @@
         var themeBtn = target.closest('[data-theme-toggle]');
         if (themeBtn) {
             setTheme(currentTheme() === 'dark' ? 'light' : 'dark');
+            return;
+        }
+
+        var copyBtn = target.closest('[data-copy]');
+        if (copyBtn) {
+            copyText(copyBtn.getAttribute('data-copy')).then(
+                function () { flash(copyBtn, 'Copied'); },
+                function () { flash(copyBtn, 'Press Ctrl+C'); }
+            );
+            return;
+        }
+
+        var tab = target.closest('[data-tabs] [role="tab"]');
+        if (tab) {
+            selectTab(tab, false);
             return;
         }
 
@@ -130,6 +191,16 @@
         if (target.classList && target.classList.contains('modal') && target.classList.contains('show') && !isStatic(target)) {
             closeModal(target);
         }
+    });
+
+    // Arrow keys move between tabs
+    document.addEventListener('keydown', function (event) {
+        var tab = event.target.closest && event.target.closest('[data-tabs] [role="tab"]');
+        if (!tab || (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft')) return;
+        var tabs = Array.prototype.slice.call(tab.closest('[data-tabs]').querySelectorAll('[role="tab"]'));
+        var next = tabs[(tabs.indexOf(tab) + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+        event.preventDefault();
+        selectTab(next, true);
     });
 
     document.addEventListener('keydown', function (event) {
